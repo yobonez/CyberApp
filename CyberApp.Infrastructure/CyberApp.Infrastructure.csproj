@@ -6,4 +6,9 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="..\CyberApp.Application\CyberApp.Application.csproj" />
+    <ProjectReference Include="..\CyberApp.Domain\CyberApp.Domain.csproj" />
+  </ItemGroup>
+
 </Project>

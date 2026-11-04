@@ -6,4 +6,14 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <ItemGroup>
+    <Folder Include="Mappers\" />
+    <Folder Include="Services\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CyberApp.Domain\CyberApp.Domain.csproj" />
+    <ProjectReference Include="..\CyberApp.Shared\CyberApp.Shared.csproj" />
+  </ItemGroup>
+
 </Project>

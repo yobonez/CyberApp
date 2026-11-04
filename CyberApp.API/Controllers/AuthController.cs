@@ -1,5 +1,5 @@
-﻿using CyberApp.ApplicationService.Interfaces.Service;
-using CyberApp.ApplicationService.Mappers;
+﻿using CyberApp.Application.Interfaces.Service;
+using CyberApp.Application.Mappers;
 using CyberApp.Shared.Claims;
 using CyberApp.Shared.Requests;
 using Microsoft.AspNetCore.Authorization;
@@ -11,7 +11,8 @@ namespace CyberApp.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class AuthController(IUserService userService, ITurnstileService turnstileService) : ControllerBase
+public class AuthController(IUserService userService) : ControllerBase
+    //ITurnstileService turnstileService) : ControllerBase
 {
     [AllowAnonymous]
     [HttpPost]
@@ -20,9 +21,9 @@ public class AuthController(IUserService userService, ITurnstileService turnstil
     )
 
     {
-        var isChallengePassed = await turnstileService.VerifyTokenAsync(request.TurnstileToken);
-        if (!isChallengePassed)
-            return Forbid();
+        //var isChallengePassed = await turnstileService.VerifyTokenAsync(request.TurnstileToken);
+        //if (!isChallengePassed)
+        //    return Forbid();
 
         var jwtToken = await userService.LoginAsync(request.Username, request.Password);
         return Ok(jwtToken);
@@ -44,9 +45,9 @@ public class AuthController(IUserService userService, ITurnstileService turnstil
     [AllowAnonymous]
     public async Task<IActionResult> ForgotPassword(ForgotPasswordRequest forgotPasswordRequest)
     {
-        var isChallengePassed = await turnstileService.VerifyTokenAsync(forgotPasswordRequest.TurnstileToken);
-        if (!isChallengePassed)
-            return Forbid();
+        //var isChallengePassed = await turnstileService.VerifyTokenAsync(forgotPasswordRequest.TurnstileToken);
+        //if (!isChallengePassed)
+        //    return Forbid();
 
         Uri url = new Uri(Request.GetDisplayUrl());
 
@@ -59,9 +60,9 @@ public class AuthController(IUserService userService, ITurnstileService turnstil
     [AllowAnonymous]
     public async Task<IActionResult> SendResetPassword(ResetPasswordRequest resetPasswordRequest)
     {
-        var isChallengePassed = await turnstileService.VerifyTokenAsync(resetPasswordRequest.TurnstileToken);
-        if (!isChallengePassed)
-            return Forbid();
+        //var isChallengePassed = await turnstileService.VerifyTokenAsync(resetPasswordRequest.TurnstileToken);
+        //if (!isChallengePassed)
+        //    return Forbid();
 
         await userService.ResetPassword(resetPasswordRequest.Token, resetPasswordRequest.NewPassword);
 
