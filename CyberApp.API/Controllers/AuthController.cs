@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Http.Extensions;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
 
-namespace EBok.API.Controllers;
+namespace CyberApp.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
