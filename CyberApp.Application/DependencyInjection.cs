@@ -1,7 +1,7 @@
 ﻿using CyberApp.ApplicationService.Options;
 using Microsoft.Extensions.DependencyInjection;
 
-namespace CyberApp.Application;
+namespace CyberApp.ApplicationService;
 
 public static class DependencyInjection
 {

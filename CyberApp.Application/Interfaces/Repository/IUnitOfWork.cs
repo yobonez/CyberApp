@@ -1,4 +1,4 @@
-﻿namespace CyberApp.Application.Interfaces.Repository;
+﻿namespace CyberApp.ApplicationService.Interfaces.Repository;
 
 public interface IUnitOfWork
 {

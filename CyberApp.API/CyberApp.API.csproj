@@ -16,7 +16,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\CyberApp.Application\CyberApp.Application.csproj" />
+    <ProjectReference Include="..\CyberApp.ApplicationService\CyberApp.ApplicationService.csproj" />
     <ProjectReference Include="..\CyberApp.Infrastructure\CyberApp.Infrastructure.csproj" />
     <ProjectReference Include="..\CyberApp.Shared\CyberApp.Shared.csproj" />
   </ItemGroup>

@@ -1,5 +1,5 @@
-﻿using CyberApp.Application.Interfaces.Service;
-using CyberApp.Application.Mappers;
+﻿using CyberApp.ApplicationService.Interfaces.Service;
+using CyberApp.ApplicationService.Mappers;
 using CyberApp.Shared.Claims;
 using CyberApp.Shared.Requests;
 using Microsoft.AspNetCore.Authorization;

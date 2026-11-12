@@ -1,6 +1,6 @@
 ﻿using CyberApp.Shared.DTO;
 
-namespace CyberApp.Application.Interfaces.Service;
+namespace CyberApp.ApplicationService.Interfaces.Service;
 
 public interface IUserService
 {

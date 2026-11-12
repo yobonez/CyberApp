@@ -1,7 +1,7 @@
 ﻿using CyberApp.Shared.DTO;
 using CyberApp.Shared.Requests;
 
-namespace CyberApp.Application.Mappers;
+namespace CyberApp.ApplicationService.Mappers;
 
 public static class GetLastLoginAttemptsMapper
 {

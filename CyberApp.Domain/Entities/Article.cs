@@ -1,9 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-using System.Xml.Linq;
-
-namespace CyberApp.Domain.Entities;
+﻿namespace CyberApp.Domain.Entities;
 
 public enum ArticleStatus
 {

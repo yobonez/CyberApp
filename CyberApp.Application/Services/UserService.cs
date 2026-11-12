@@ -1,27 +1,29 @@
-﻿using CyberApp.Application.Helpers;
-using CyberApp.Application.Interfaces.Repository;
-using CyberApp.Application.Interfaces.Service;
-using CyberApp.Application.Options;
+﻿using CyberApp.ApplicationService.Helpers;
+using CyberApp.ApplicationService.Interfaces.Repository;
+using CyberApp.ApplicationService.Interfaces.Service;
+using CyberApp.ApplicationService.Options;
 using CyberApp.Shared.Claims;
 using CyberApp.Shared.DTO;
 using CyberApp.Shared.Enums;
+using Microsoft.AspNet.Identity;
 using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 
-namespace CyberApp.Application.Services;
+namespace CyberApp.ApplicationService.Services;
 
-public class UserService(IUserRepository userRepository,
-    ICryptographicService cryptographicService,
-    IOptions<JwtOptions> jwtOptions,
+public class UserService(
+    //IUserRepository userRepository,
+    //ICryptographicService cryptographicService,
     ILoginLogService loginLogService,
     IClientAuditContext clientContext,
-    PasswordResetTokenService passResetService,
+    //PasswordResetTokenService passResetService,
     IEmailService emailService,
     IUnitOfWork unitOfWork) : IUserService
 {
+
     private bool IsValidPassword(string providedPassword, string storedHashedPassword)
         => cryptographicService.VerifyHmacSha256(providedPassword, storedHashedPassword);
 

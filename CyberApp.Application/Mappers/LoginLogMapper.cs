@@ -1,9 +1,8 @@
-﻿
-using CyberApp.Domain;
-using CyberApp.Shared.DTO;
+﻿using CyberApp.Shared.DTO;
 using CyberApp.Shared.Enums;
+using CyberApp.Domain;
 
-namespace CyberApp.Application.Mappers;
+namespace CyberApp.ApplicationService.Mappers;
 
 public static class LoginLogMapper
 {
@@ -33,8 +32,7 @@ public static class LoginLogMapper
             Hour = dto.Time,
             Ip = dto.Ip,
             Host = dto.Host,
-            Result = dto.AttemptResult == LoginAttempt.Succeeded ?
-                            LoginAttempt.Succeeded.ToString("d") : LoginAttempt.Failed.ToString("d"),
+            Result = dto.AttemptResult == LoginAttempt.Succeeded,
             Username = dto.Username
         };
     }

@@ -1,9 +1,9 @@
-﻿using CyberApp.Application.Interfaces.Service;
-using CyberApp.Application.Options;
+﻿using CyberApp.ApplicationService.Interfaces.Service;
+using CyberApp.ApplicationService.Options;
 using Microsoft.Extensions.Options;
 using System.Text.Json;
 
-namespace CyberApp.Application.Services;
+namespace CyberApp.ApplicationService.Services;
 
 public class TurnstileService(HttpClient httpClient, IOptions<TurnstileOptions> options) : ITurnstileService
 {

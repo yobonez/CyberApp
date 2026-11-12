@@ -1,6 +1,6 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using CyberApp.Infrastructure.Persistence;
-using CyberApp.Application.Interfaces.Repository;
+using CyberApp.ApplicationService.Interfaces.Repository;
 
 namespace CyberApp.Infrastructure.Repository
 {

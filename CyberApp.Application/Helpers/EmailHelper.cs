@@ -1,4 +1,4 @@
-﻿namespace CyberApp.Application.Helpers;
+﻿namespace CyberApp.ApplicationService.Helpers;
 
 public static class EmailHelper
 {

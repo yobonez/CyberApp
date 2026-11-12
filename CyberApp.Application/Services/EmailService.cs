@@ -1,6 +1,6 @@
-﻿using CyberApp.Application.Interfaces.Service;
+﻿using CyberApp.ApplicationService.Interfaces.Service;
 
-namespace CyberApp.Application.Services;
+namespace CyberApp.ApplicationService.Services;
 
 internal class EmailService : IEmailService
 {

@@ -1,4 +1,4 @@
-﻿namespace CyberApp.Application.Interfaces.Service;
+﻿namespace CyberApp.ApplicationService.Interfaces.Service;
 
 public interface ITurnstileService
 {

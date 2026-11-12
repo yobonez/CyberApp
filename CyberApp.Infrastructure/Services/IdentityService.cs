@@ -1,0 +1,232 @@
+﻿using CyberApp.Infrastructure.Entities.Identity;
+using Microsoft.AspNetCore.Identity;
+//using Microsoft.AspNetCore.Identity.UI.Services;
+using Microsoft.AspNetCore.WebUtilities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Microsoft.IdentityModel.Tokens;
+using System.IdentityModel.Tokens.Jwt;
+using System.Security.Claims;
+using System.Text;
+using CyberApp.Shared.DTO;
+using CyberApp.ApplicationService.Exceptions;
+//using CyberApp.ApplicationService.Interfaces.Services;
+//using CyberApp.Infrastructure.Identity.Models;
+//using CyberApp.Infrastructure.Identity.Options;
+using CyberApp.Infrastructure.Persistence;
+using CyberApp.ApplicationService.Options;
+using CyberApp.Application.Interfaces.Service;
+
+namespace CyberApp.Infrastructure.Identity.Services;
+
+public class IdentityService(
+    UserManager<ApplicationUser> userManager,
+    ApplicationDbContext dbContext,
+    IOptions<JwtOptions> jwtOptions
+    //IEmailSender emailService
+    ) : IIdentityService
+{
+    public async Task<bool> UserExistByIdAsync(string id)
+    {
+        var user = await userManager.FindByIdAsync(id);
+        return user is not null;
+    }
+    public async Task<bool> UserExistByNameAsync(string username)
+    {
+        var user = await userManager.FindByNameAsync(username);
+        return user is not null;
+    }
+
+    public async Task<bool> UserExistByEmailAsync(string email)
+    {
+        var user = await userManager.FindByEmailAsync(email);
+        return user is not null;
+    }
+
+    //public async Task SendForgotPasswordRequestAsync(ForgotPasswordDto forgotPasswordDto)
+    //{
+    //    var user = await userManager.FindByEmailAsync(forgotPasswordDto.Email);
+
+    //    if (user is not null)
+    //    {
+    //        var token = await userManager.GeneratePasswordResetTokenAsync(user);
+
+    //        var queryParams = new Dictionary<string, string?>
+    //        {
+    //            { "resetToken", token },
+    //            { "email", forgotPasswordDto.Email }
+    //        };
+    //        var callback = QueryHelpers.AddQueryString(forgotPasswordDto.CallbackUrl, queryParams);
+
+    //        await emailService.SendEmailAsync(user.Email, "CyberAppUI - Password reset has been requested",
+    //            $"""
+				//	 <h1>CyberAppUI</h1>
+				//	 <p>Here's your password reset link: <a href='{callback}'>click here</a>'.</p>
+				//	 <p>If you didn't request this, please ignore this email.</p>
+				//	 """); // TODO: organization name and static html of password reset request
+    //    }
+    //}
+
+    //public async Task<string> ResetPasswordAsync(ResetPasswordDto resetPasswordDto)
+    //{
+    //    var user = await userManager.FindByEmailAsync(resetPasswordDto.Email);
+    //    var result = "";
+
+    //    if (user is not null)
+    //        result = (await userManager.ResetPasswordAsync(user, resetPasswordDto.ResetCode, resetPasswordDto.NewPassword))
+    //            .ToString();
+
+    //    return result;
+    //}
+
+    public async Task<string> VerifyEmailAsync(string email, string token)
+    {
+        var user = await userManager.FindByEmailAsync(email);
+        var result = "";
+
+        ; if (user is not null)
+            result = (await userManager.ConfirmEmailAsync(user, token))
+                .ToString();
+
+        return result;
+    }
+
+    //public async Task<string> CreateUserAsync(CreateUserDto createUserDto, string password)
+    //{
+    //    var user = new ApplicationUser
+    //    {
+    //        UserName = createUserDto.UserName,
+    //        FirstName = createUserDto.FirstName,
+    //        LastName = createUserDto.LastName,
+    //        Email = createUserDto.Email
+    //    };
+
+    //    var result = await userManager.CreateAsync(user, password);
+
+    //    if (result.Succeeded)
+    //        await SendEmailVerificationCode(createUserDto);
+
+    //    return result.ToString();
+    //}
+
+    //private async Task SendEmailVerificationCode(CreateUserDto userDto)
+    //{
+    //    var user = await userManager.FindByEmailAsync(userDto.Email);
+
+    //    var token = await userManager.GenerateEmailConfirmationTokenAsync(user!);
+
+    //    var queryParams = new Dictionary<string, string?>
+    //    {
+    //        { "verifyToken", token },
+    //        { "email", user!.Email }
+    //    };
+    //    var callback = QueryHelpers.AddQueryString(userDto.CallbackUrl, queryParams);
+
+    //    await emailService.SendEmailAsync(user.Email, "CyberApp - Email verification",
+    //        $"""
+				// <h1>CyberApp</h1>
+				// <p>Here's your verification link: <a href='{callback}'>click here</a>'.</p>
+				// <p>If you didn't request this, please ignore this email.</p>
+				// """);
+    //}
+
+    public async Task AddUserToRoleAsync(string username, string role)
+    {
+        var user = await userManager.FindByNameAsync(username);
+        if (user is null)
+            throw new KeyNotFoundException("User not found");
+
+        await userManager.AddToRoleAsync(user, role);
+    }
+
+    public async Task<string> LoginAsync(string email, string password)
+    {
+        var user = await userManager.FindByEmailAsync(email);
+
+        if (user is null || !await userManager.CheckPasswordAsync(user, password))
+            throw new UnauthorizedException("Wrong email or password.");
+
+        var roles = await userManager.GetRolesAsync(user);
+
+        var signingKey = new SymmetricSecurityKey(
+            Encoding.UTF8.GetBytes(jwtOptions.Value.SecretKey!));
+
+        var credentials = new SigningCredentials(signingKey, SecurityAlgorithms.HmacSha256);
+
+        List<Claim> claims =
+        [
+            new Claim(JwtRegisteredClaimNames.Sub, user.Id),
+            new Claim(JwtRegisteredClaimNames.Email, user.Email!),
+            new Claim("username", user.UserName!),
+            ..roles.Select(role => new Claim(ClaimTypes.Role, role))
+        ];
+
+        var tokenDescriptor = new SecurityTokenDescriptor
+        {
+            Subject = new ClaimsIdentity(claims),
+            Expires = DateTime.Now.AddMinutes(jwtOptions.Value.ExpirationInMinutes),
+            SigningCredentials = credentials,
+            Issuer = jwtOptions.Value.Issuer,
+            Audience = jwtOptions.Value.Audience
+        };
+
+        var tokenHandler = new JwtSecurityTokenHandler();
+        var accessToken = tokenHandler.CreateToken(tokenDescriptor);
+
+        var tokenString = tokenHandler.WriteToken(accessToken);
+        return tokenString;
+    }
+
+    //public async Task<OwnerDto> GetOwnerById(string id)
+    //{
+    //    var owner = await userManager.FindByIdAsync(id);
+
+    //    if (owner is null)
+    //        throw new NotFoundException($"User with id:{id} not found.");
+
+    //    return new OwnerDto
+    //    {
+    //        Id = owner.Id,
+    //        Username = $"{owner.FirstName} {owner.LastName}",
+    //        Email = owner.Email
+    //    };
+    //}
+
+    //public async Task<IEnumerable<TeacherDto>> GetAllTeachers()
+    //{
+    //    return await userManager.Users
+    //            .Join(dbContext.UserRoles,
+    //                user => user.Id,
+    //                userRole => userRole.UserId,
+    //                (user, userRole) => new { user, userRole })
+    //            .Join(dbContext.Roles,
+    //                ur => ur.userRole.RoleId,
+    //                role => role.Id,
+    //                (ur, role) => new { ur.user, role })
+    //            .Where(x => x.role.Name == "Teacher")
+    //            .Select(u => new TeacherDto
+    //            {
+    //                Id = u.user.Id,
+    //                FirstName = u.user.FirstName,
+    //                LastName = u.user.LastName,
+    //                Email = u.user.Email
+    //            })
+    //            .ToListAsync();
+    //}
+
+    public async Task<string> GetUserRole(string id)
+    {
+        var user = await userManager.Users
+                .Join(dbContext.UserRoles,
+                    user => user.Id,
+                    userRole => userRole.UserId,
+                    (user, userRole) => new { user, userRole })
+                .Join(dbContext.Roles,
+                    ur => ur.userRole.RoleId,
+                    role => role.Id,
+                    (ur, role) => new { ur.user, role })
+                .FirstOrDefaultAsync(u => u.user.Id == id);
+
+        return user.role.Name;
+    }
+}
