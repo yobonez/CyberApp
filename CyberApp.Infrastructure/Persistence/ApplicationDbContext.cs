@@ -1,4 +1,5 @@
-﻿using CyberApp.Domain.Entities;
+﻿using CyberApp.Domain;
+using CyberApp.Domain.Entities;
 using CyberApp.Infrastructure.Entities.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +17,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<Article> Articles => Set<Article>();
     public DbSet<Tag> Tags => Set<Tag>();
     public DbSet<Comment> Comments => Set<Comment>();
+    public DbSet<Login> Logins => Set<Login>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -30,5 +32,6 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
         modelBuilder.Entity<Article>().ToTable("articles");
         modelBuilder.Entity<Tag>().ToTable("tags");
         modelBuilder.Entity<Comment>().ToTable("comments");
+        modelBuilder.Entity<Login>().ToTable("logins");
     }
 }

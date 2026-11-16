@@ -1,7 +1,6 @@
 ﻿using CyberApp.ApplicationService.DTO;
 using CyberApp.ApplicationService.Interfaces.Service;
 using CyberApp.ApplicationService.Mappers;
-using CyberApp.Shared.Claims;
 using CyberApp.Shared.Requests;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.Extensions;
@@ -16,6 +15,40 @@ namespace CyberApp.API.Controllers;
 public class AuthController(IUserService userService) : ControllerBase
     //ITurnstileService turnstileService) : ControllerBase
 {
+
+    [HttpPost("register")]
+    public async Task<IActionResult> Register(SignUpRequest signUpRequest)
+    {
+        //var isChallengePassed = await turnstileService.VerifyTokenAsync(signUpRequest.TurnstileToken);
+        //if (!isChallengePassed)
+        //    return BadRequest("Turnstile challenge failed.");
+
+        Uri uri = new Uri(Request.GetDisplayUrl());
+
+        var url = $"{uri.Scheme}://{uri.Authority}/verifyEmail";
+
+
+        var createUserDto = new CreateUserDto()
+        {
+            Email = signUpRequest.Email,
+            UserName = signUpRequest.Username,
+            CallbackUrl = url
+        };
+
+        await userService.CreateAsync(createUserDto, signUpRequest.Password);
+        var jwtToken = await userService.LoginAsync(signUpRequest.Email, signUpRequest.Password);
+
+        return Ok(jwtToken);
+    }
+
+    [AllowAnonymous]
+    [HttpPost("verifyEmail")]
+    public async Task<IActionResult> VerifyEmail(VerifyEmailRequest verifyEmailRequest)
+    {
+        await userService.VerifyEmailAsync(verifyEmailRequest.Email, verifyEmailRequest.Code);
+        return Ok(verifyEmailRequest.Email);
+    }
+
     [AllowAnonymous]
     [HttpPost]
     public async Task<IActionResult> Login(
@@ -75,12 +108,9 @@ public class AuthController(IUserService userService) : ControllerBase
         //if (!isChallengePassed)
         //    return Forbid();
 
-        var existingUserEmail = User.FindFirstValue(JwtRegisteredClaimNames.Email);
-        if (existingUserEmail is null) return Unauthorized();
-
         var dto = new ResetPasswordDto()
         {
-            Email = existingUserEmail,
+            Email = resetPasswordRequest.Email,
             NewPassword = resetPasswordRequest.NewPassword,
             ResetCode = resetPasswordRequest.ResetCode
         };

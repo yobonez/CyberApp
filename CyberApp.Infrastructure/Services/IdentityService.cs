@@ -178,8 +178,16 @@ public class IdentityService(
 
     public async Task ChangeUserPassword(string email, string oldPassword, string newPassword)
     {
-        var user = await userManager.FindByEmailAsync(email) ?? throw new KeyNotFoundException("An error has ocurred.");
-        await userManager.ChangePasswordAsync(user, oldPassword, newPassword);
+        var user = await userManager.FindByEmailAsync(email)
+                ?? throw new KeyNotFoundException("User not found.");
+
+        var result = await userManager.ChangePasswordAsync(user, oldPassword, newPassword);
+
+        if (!result.Succeeded)
+        {
+            var errorMessages = string.Join("; ", result.Errors.Select(e => e.Description));
+            throw new InvalidOperationException($"Failed to change password: {errorMessages}");
+        }
     }
 
     //public async Task<OwnerDto> GetOwnerById(string id)

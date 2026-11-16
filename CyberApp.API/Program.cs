@@ -1,4 +1,5 @@
 using CyberApp.API;
+using CyberApp.API.DocumentTransformers;
 using CyberApp.API.Middleware;
 using CyberApp.ApplicationService;
 using CyberApp.ApplicationService.Interfaces;
@@ -25,7 +26,7 @@ builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
 builder.Services.AddAuthenticationWithJwtBearer();
 builder.Services.AddProblemDetails();
-builder.Services.AddOpenApi();
+builder.Services.AddOpenApi(options => options.AddOperationTransformer<AuthOperationTransformer>());
 
 
 

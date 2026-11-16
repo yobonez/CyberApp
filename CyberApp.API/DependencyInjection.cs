@@ -58,6 +58,7 @@ public static class DependencyInjection
             {
                 var secretKey = Encoding.UTF8.GetBytes(jwtOptions.Value.SecretKey!);
 
+                options.MapInboundClaims = false;
                 options.RequireHttpsMetadata = true;
                 options.TokenValidationParameters = new TokenValidationParameters
                 {

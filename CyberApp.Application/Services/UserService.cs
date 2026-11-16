@@ -1,10 +1,7 @@
 ﻿using CyberApp.ApplicationService.DTO;
 using CyberApp.ApplicationService.Exceptions;
-using CyberApp.ApplicationService.Exceptions;
-using CyberApp.ApplicationService.Interfaces.Repository;
 using CyberApp.ApplicationService.Interfaces.Service;
 using CyberApp.Shared.DTO;
-using System.Security.Principal;
 
 namespace CyberApp.ApplicationService.Services;
 

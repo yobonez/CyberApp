@@ -38,21 +38,21 @@ public class Seeder(IUserService userService,
         {
             Email = "karol@test.pl",
             UserName = "karolwojtyla2137",
-            CallbackUrl = "http://localhost:5173/verifyEmail"
+            CallbackUrl = "https://localhost:7081/verifyEmail"
         };
 
         var someRedactor = new CreateUserDto
         {
             Email = "redaktor@test.pl",
             UserName = "jan.kowalski",
-            CallbackUrl = "http://localhost:5173/verifyEmail"
+            CallbackUrl = "https://localhost:7081/verifyEmail"
         };
 
         var someAdmin = new CreateUserDto
         {
             Email = "admin@test.pl",
             UserName = "admin.adminowski",
-            CallbackUrl = "http://localhost:5173/verifyEmail"
+            CallbackUrl = "https://localhost:7081/verifyEmail"
         };
 
         if (!await identityService.UserExistByNameAsync(someReader.UserName) &&
