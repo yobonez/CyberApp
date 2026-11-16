@@ -58,19 +58,19 @@ public class Seeder(IUserService userService,
         if (!await identityService.UserExistByNameAsync(someReader.UserName) &&
             !await identityService.UserExistByEmailAsync(someReader.Email))
         {
-            await userService.CreateAsync(someReader, password: "!Haselko2137");
+            await userService.CreateAsync(someReader, password: "!Haselko200100300700");
         }
 
         if (!await identityService.UserExistByNameAsync(someRedactor.UserName) &&
             !await identityService.UserExistByEmailAsync(someRedactor.Email))
         {
-            await userService.CreateAsync(someRedactor, password: "!Maselko2137", "Redactor");
+            await userService.CreateAsync(someRedactor, password: "!Maselko200100300700", "Redactor");
         }
 
         if (!await identityService.UserExistByNameAsync(someAdmin.UserName) &&
             !await identityService.UserExistByEmailAsync(someAdmin.Email))
         {
-            await userService.CreateAsync(someAdmin, password: "!Admin2137", "Administrator");
+            await userService.CreateAsync(someAdmin, password: "!Admin200100300700", "Administrator");
         }
     }
 }
