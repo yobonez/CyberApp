@@ -210,7 +210,7 @@ namespace CyberApp.Infrastructure.Migrations
                     b.ToTable("logins", (string)null);
                 });
 
-            modelBuilder.Entity("CyberApp.Infrastructure.Entities.Identity.ApplicationUser", b =>
+            modelBuilder.Entity("CyberApp.Domain.Entities.Identity.ApplicationUser", b =>
                 {
                     b.Property<string>("Id")
                         .HasColumnType("varchar(255)");
@@ -423,7 +423,7 @@ namespace CyberApp.Infrastructure.Migrations
 
             modelBuilder.Entity("CyberApp.Domain.Entities.Article", b =>
                 {
-                    b.HasOne("CyberApp.Infrastructure.Entities.Identity.ApplicationUser", null)
+                    b.HasOne("CyberApp.Domain.Entities.Identity.ApplicationUser", null)
                         .WithMany("Articles")
                         .HasForeignKey("ApplicationUserId");
 
@@ -438,7 +438,7 @@ namespace CyberApp.Infrastructure.Migrations
 
             modelBuilder.Entity("CyberApp.Domain.Entities.Comment", b =>
                 {
-                    b.HasOne("CyberApp.Infrastructure.Entities.Identity.ApplicationUser", null)
+                    b.HasOne("CyberApp.Domain.Entities.Identity.ApplicationUser", null)
                         .WithMany("Comments")
                         .HasForeignKey("ApplicationUserId");
 
@@ -462,7 +462,7 @@ namespace CyberApp.Infrastructure.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<string>", b =>
                 {
-                    b.HasOne("CyberApp.Infrastructure.Entities.Identity.ApplicationUser", null)
+                    b.HasOne("CyberApp.Domain.Entities.Identity.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -471,7 +471,7 @@ namespace CyberApp.Infrastructure.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserLogin<string>", b =>
                 {
-                    b.HasOne("CyberApp.Infrastructure.Entities.Identity.ApplicationUser", null)
+                    b.HasOne("CyberApp.Domain.Entities.Identity.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -486,7 +486,7 @@ namespace CyberApp.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
-                    b.HasOne("CyberApp.Infrastructure.Entities.Identity.ApplicationUser", null)
+                    b.HasOne("CyberApp.Domain.Entities.Identity.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -495,7 +495,7 @@ namespace CyberApp.Infrastructure.Migrations
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserToken<string>", b =>
                 {
-                    b.HasOne("CyberApp.Infrastructure.Entities.Identity.ApplicationUser", null)
+                    b.HasOne("CyberApp.Domain.Entities.Identity.ApplicationUser", null)
                         .WithMany()
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
@@ -512,7 +512,7 @@ namespace CyberApp.Infrastructure.Migrations
                     b.Navigation("Articles");
                 });
 
-            modelBuilder.Entity("CyberApp.Infrastructure.Entities.Identity.ApplicationUser", b =>
+            modelBuilder.Entity("CyberApp.Domain.Entities.Identity.ApplicationUser", b =>
                 {
                     b.Navigation("Articles");
 

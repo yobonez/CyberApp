@@ -1,5 +1,4 @@
-﻿using CyberApp.ApplicationService.Interfaces.Repositories;
-using CyberApp.Domain;
+﻿using CyberApp.Domain;
 
 namespace CyberApp.ApplicationService.Interfaces.Repository;
 

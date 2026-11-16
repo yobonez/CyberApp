@@ -1,6 +1,6 @@
 ﻿using CyberApp.Domain;
 using CyberApp.Domain.Entities;
-using CyberApp.Infrastructure.Entities.Identity;
+using CyberApp.Domain.Entities.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 

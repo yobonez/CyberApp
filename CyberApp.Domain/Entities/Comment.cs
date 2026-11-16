@@ -1,4 +1,6 @@
-﻿namespace CyberApp.Domain.Entities;
+﻿using CyberApp.Domain.Entities.Identity;
+
+namespace CyberApp.Domain.Entities;
 
 public class Comment
 {
@@ -8,6 +10,7 @@ public class Comment
     public Article Article { get; set; } = null!;
 
     public string UserId { get; set; } = string.Empty;
+    public ApplicationUser User { get; set; } = null!;
 
     public string Content { get; set; } = string.Empty;
     public bool IsApproved { get; set; } = true;

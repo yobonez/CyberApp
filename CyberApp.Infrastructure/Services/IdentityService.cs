@@ -1,4 +1,4 @@
-﻿using CyberApp.Infrastructure.Entities.Identity;
+﻿using CyberApp.Domain.Entities.Identity;
 using Microsoft.AspNetCore.Identity;
 //using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.AspNetCore.WebUtilities;

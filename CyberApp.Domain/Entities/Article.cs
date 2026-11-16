@@ -1,4 +1,6 @@
-﻿namespace CyberApp.Domain.Entities;
+﻿using CyberApp.Domain.Entities.Identity;
+
+namespace CyberApp.Domain.Entities;
 
 public enum ArticleStatus
 {
@@ -20,6 +22,7 @@ public class Article
     public Category Category { get; set; } = null!;
 
     public string AuthorId { get; set; } = string.Empty;
+    public ApplicationUser Author { get; set; } = null!;
 
     public DateTime? PublishedAt { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

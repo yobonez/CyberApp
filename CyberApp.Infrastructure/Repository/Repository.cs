@@ -1,8 +1,8 @@
 ﻿using Microsoft.EntityFrameworkCore;
 using CyberApp.Infrastructure.Persistence;
-using CyberApp.ApplicationService.Interfaces.Repositories;
+using CyberApp.ApplicationService.Interfaces.Repository;
 
-namespace Techniak.Infrastructure.Repository;
+namespace CyberApp.Infrastructure.Repository;
 
 public class Repository<T>(ApplicationDbContext dbContext) : IRepository<T>
     where T : class

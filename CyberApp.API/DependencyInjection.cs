@@ -1,7 +1,9 @@
-﻿using CyberApp.ApplicationService.Options;
-using CyberApp.Infrastructure.Entities.Identity;
+﻿using CyberApp.API.ResourceAuthorization;
+using CyberApp.ApplicationService.Options;
+using CyberApp.Domain.Entities.Identity;
 using CyberApp.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -88,6 +90,16 @@ public static class DependencyInjection
                         new SymmetricSecurityKey(secretKey)
                 };
             });
+
+        return services;
+    }
+
+    public static IServiceCollection AddAuthorizationWithResourceBasedAuth(this IServiceCollection services)
+    {
+        services.AddAuthorizationBuilder()
+            .AddPolicy("CanEditArticle", policy =>
+                policy.Requirements.Add(new ArticleOwnerRequirement()));
+        services.AddSingleton<IAuthorizationHandler, ArticleOwnerAuthorizationHandler>();
 
         return services;
     }

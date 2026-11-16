@@ -1,4 +1,5 @@
-﻿using CyberApp.ApplicationService.Interfaces.Service;
+﻿using CyberApp.ApplicationService.Interfaces.Repository;
+using CyberApp.ApplicationService.Interfaces.Service;
 using CyberApp.ApplicationService.Options;
 using CyberApp.ApplicationService.Services;
 using Microsoft.Extensions.DependencyInjection;
@@ -33,6 +34,9 @@ public static class DependencyInjection
         services.AddScoped<ILoginLogService, LoginLogService>();
         services.AddScoped<IUserService, UserService>();
         services.AddScoped<IEmailService, EmailService>();
+
+        services.AddScoped<IArticleService, ArticleService>();
+        services.AddScoped<ICommentService, CommentService>();
 
         return services;
         //services.AddScoped<ITurnstileService, TurnstileService>();

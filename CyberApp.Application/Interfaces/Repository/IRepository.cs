@@ -1,4 +1,4 @@
-﻿namespace CyberApp.ApplicationService.Interfaces.Repositories;
+﻿namespace CyberApp.ApplicationService.Interfaces.Repository;
 
 public interface IRepository<T> where T : class
 {

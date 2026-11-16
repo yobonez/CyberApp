@@ -1,7 +1,6 @@
-﻿using CyberApp.Domain.Entities;
-using Microsoft.AspNetCore.Identity;
+﻿using Microsoft.AspNetCore.Identity;
 
-namespace CyberApp.Infrastructure.Entities.Identity
+namespace CyberApp.Domain.Entities.Identity
 {
     public class ApplicationUser : IdentityUser
     {

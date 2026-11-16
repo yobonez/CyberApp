@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.Extensions;
 using Microsoft.AspNetCore.Mvc;
 
-namespace Techniak.API.Controllers
+namespace CyberApp.API.Controllers
 {
     [Authorize(Roles = "Administrator")]
     [Route("api/[controller]")]

@@ -1,5 +1,5 @@
 ﻿using CyberApp.ApplicationService.Options;
-using CyberApp.Infrastructure.Entities.Identity;
+using CyberApp.Domain.Entities.Identity;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Options;
 

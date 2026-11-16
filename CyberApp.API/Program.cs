@@ -4,7 +4,7 @@ using CyberApp.API.Middleware;
 using CyberApp.ApplicationService;
 using CyberApp.ApplicationService.Interfaces;
 using CyberApp.Infrastructure;
-using CyberApp.Infrastructure.Entities.Identity;
+using CyberApp.Domain.Entities.Identity;
 using CyberApp.Infrastructure.Hashers;
 using Microsoft.AspNetCore.Identity;
 using Scalar.AspNetCore;
@@ -30,6 +30,7 @@ if (builder.Environment.IsDevelopment())
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
 builder.Services.AddAuthenticationWithJwtBearer();
+
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi(options => options.AddOperationTransformer<AuthOperationTransformer>());
 
