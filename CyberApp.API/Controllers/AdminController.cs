@@ -10,28 +10,21 @@ namespace Techniak.API.Controllers
     [Authorize(Roles = "Administrator")]
     [Route("api/[controller]")]
     [ApiController]
-    public class AdminController : ControllerBase
+    public class AdminController(
+        IUserService userService, 
+        IIdentityService identityService) : ControllerBase
     {
-        private readonly IUserService _userService;
-        private readonly IIdentityService _identityService;
-
-        public AdminController(IUserService userService, IIdentityService identityService)
-        {
-            _userService = userService;
-            _identityService = identityService;
-        }
-
         [HttpGet("readers")]
         public async Task<IActionResult> GetAllReaders()
         {
-            var users = await _identityService.GetAllRoleUsersAsync("Reader");
+            var users = await identityService.GetAllRoleUsersAsync("Reader");
             return Ok(users);
         }
 
         [HttpGet("redactors")]
         public async Task<IActionResult> GetAllRedactors()
         {
-            var users = await _identityService.GetAllRoleUsersAsync("Redactor");
+            var users = await identityService.GetAllRoleUsersAsync("Redactor");
             return Ok(users);
         }
 
@@ -49,7 +42,7 @@ namespace Techniak.API.Controllers
                 CallbackUrl = url,
             };
 
-            await _userService.CreateAsync(createUserDto, request.Password);
+            await userService.CreateAsync(createUserDto, "", byAdmin: true);
 
             return Ok(createUserDto);
         }
@@ -68,7 +61,7 @@ namespace Techniak.API.Controllers
                 CallbackUrl = url
             };
 
-            await _userService.CreateAsync(createUserDto, request.Password, "Redactor");
+            await userService.CreateAsync(createUserDto, "", byAdmin: true, role: "Redactor");
 
             return Ok(createUserDto);
         }

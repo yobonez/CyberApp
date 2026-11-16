@@ -92,18 +92,29 @@ public class IdentityService(
         return result;
     }
 
-    public async Task<string> CreateUserAsync(CreateUserDto createUserDto, string password)
+    public async Task<string> CreateUserAsync(CreateUserDto createUserDto, string password, bool byAdmin = false)
     {
         var user = new ApplicationUser
         {
             UserName = createUserDto.UserName,
-            Email = createUserDto.Email
+            Email = createUserDto.Email,
+            EmailConfirmed = byAdmin,
+            MustChangePassword = byAdmin,
+            TemporaryPasswordExpiresAt = byAdmin ? DateTimeOffset.UtcNow.AddHours(24) : null
         };
 
         var result = await userManager.CreateAsync(user, password);
 
         if (result.Succeeded)
-            await SendEmailVerificationCode(createUserDto);
+        {
+            if (byAdmin)
+            {
+                createUserDto.TemporaryPassword = password;
+                await SendTemporaryPassword(createUserDto);
+            }
+            else
+                await SendEmailVerificationCode(createUserDto);
+        }
 
         return result.ToString();
     }
@@ -129,6 +140,20 @@ public class IdentityService(
      """);
     }
 
+    private async Task SendTemporaryPassword(CreateUserDto userDto)
+    {
+        var user = await userManager.FindByEmailAsync(userDto.Email);
+
+        emailService.SendEmail(user.Email, "CyberApp - Registration by an Administrator",
+            $"""
+     <h1>CyberApp</h1>
+     <p>Here's your temporary password: <u>{userDto.TemporaryPassword}</u>'.</p>
+     <p>After you log-in, you must change your password in 12h span, otherwise you'll need to reset your password.</p>
+     <p>If you didn't request this, please ignore this email.</p>
+     """);
+    }
+    
+
     public async Task AddUserToRoleAsync(string username, string role)
     {
         var user = await userManager.FindByNameAsync(username);
@@ -144,6 +169,14 @@ public class IdentityService(
 
         if (user is null || !await userManager.CheckPasswordAsync(user, password))
             return "fail";
+
+        if (user.TemporaryPasswordExpiresAt is not null)
+        {
+            if (DateTime.UtcNow > user.TemporaryPasswordExpiresAt)
+                return "tempExpired";
+            else
+                user.TemporaryPasswordExpiresAt = DateTime.MinValue; //onetime
+        }
 
         var roles = await userManager.GetRolesAsync(user);
 
@@ -241,14 +274,20 @@ public class IdentityService(
         return user.role.Name;
     }
 
-    public async Task<string?> GetUsernameByEmail(string email)
+    public async Task<UserDto?> GetUserByEmail(string email)
     {
         var user = await userManager.FindByEmailAsync(email);
 
         if (user is null)
             throw new KeyNotFoundException("User not found");
 
-        return user.UserName;
+        return new UserDto()
+        {
+            Id = user.Id,
+            Email = user.Email,
+            Username = user.UserName,
+            LoginExpiration = user.TemporaryPasswordExpiresAt
+        };
     }
 
     public async Task<List<UserDto>> GetAllRoleUsersAsync(string roleName)

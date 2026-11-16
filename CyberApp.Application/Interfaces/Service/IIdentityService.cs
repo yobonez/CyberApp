@@ -8,7 +8,7 @@ public interface IIdentityService
     Task<bool> UserExistByIdAsync(string id);
     Task<bool> UserExistByNameAsync(string username); 
     Task<bool> UserExistByEmailAsync(string email);
-    public Task<string> CreateUserAsync(CreateUserDto createUserDto, string password);
+    public Task<string> CreateUserAsync(CreateUserDto createUserDto, string password, bool byAdmin = false);
     public Task AddUserToRoleAsync(string username, string role);
     Task<string> LoginAsync(string email, string password);
     Task SendForgotPasswordRequestAsync(ForgotPasswordDto forgotPasswordDto);
@@ -18,6 +18,6 @@ public interface IIdentityService
     //Task<IEnumerable<TeacherDto>> GetAllTeachers();
     Task<string> GetUserRole(string id);
     Task ChangeUserPassword(string email, string oldPassword, string newPassword);
-    Task<string?> GetUsernameByEmail(string email);
+    Task<UserDto?> GetUserByEmail(string email);
     Task<List<UserDto>> GetAllRoleUsersAsync(string roleName);
 }

@@ -1,9 +1,9 @@
 ﻿using CyberApp.ApplicationService.DTO;
 using CyberApp.ApplicationService.Exceptions;
 using CyberApp.ApplicationService.Interfaces.Service;
-using CyberApp.Domain;
 using CyberApp.Shared.DTO;
 using CyberApp.Shared.Enums;
+using System.Security.Cryptography;
 
 namespace CyberApp.ApplicationService.Services;
 
@@ -13,7 +13,15 @@ public class UserService(
     IClientAuditContext clientContext
     ) : IUserService
 {
-    public async Task CreateAsync(CreateUserDto createUserDto, string password, string role = "Student")
+    private static string GenerateFourWordPassphrase()
+    {
+        string[] words = { "koń", "rower", "zima", "lampa", "drzewo", "chmura", "rzeka", "zegar", "okno", "książka" };
+        var selected = Enumerable.Range(0, 4)
+            .Select(_ => words[RandomNumberGenerator.GetInt32(words.Length)]);
+        return string.Join("-", selected);
+    }
+
+    public async Task CreateAsync(CreateUserDto createUserDto, string password, string role = "Reader", bool byAdmin = false)
     {
         var userExistsByName = await identityService.UserExistByNameAsync(createUserDto.UserName);
         var userExistsByEmail = await identityService.UserExistByEmailAsync(createUserDto.Email);
@@ -21,7 +29,8 @@ public class UserService(
         if (userExistsByName || userExistsByEmail)
             throw new WrongArgumentException("User already exists.");
 
-        var result = await identityService.CreateUserAsync(createUserDto, password);
+        if (byAdmin) password = GenerateFourWordPassphrase();
+        var result = await identityService.CreateUserAsync(createUserDto, password, byAdmin);
 
         if (result is not "Succeeded")
             throw new BadRequestException(result);
@@ -38,7 +47,8 @@ public class UserService(
 
     public async Task<string> LoginAsync(string email, string password)
     {
-        var username = await identityService.GetUsernameByEmail(email);
+        var user = await identityService.GetUserByEmail(email) 
+            ?? throw new UnauthorizedAccessException("Wrong email or password.");
 
         var today = DateTime.Now;
 
@@ -49,7 +59,7 @@ public class UserService(
             Ip = clientContext.Ip,
             Host = clientContext.Hostname,
             AttemptResult = LoginAttempt.Failed,
-            Username = username!
+            Username = user.Username!
         };
 
         var jwtToken = await identityService.LoginAsync(email, password);
@@ -57,6 +67,11 @@ public class UserService(
         {
             await loginLogService.RegisterLoginAttempt(auditLog);
             throw new UnauthorizedAccessException("Wrong email or password.");
+        }
+        else if (jwtToken == "tempExpired")
+        {
+            await loginLogService.RegisterLoginAttempt(auditLog);
+            throw new UnauthorizedAccessException("Your one-time has been used or it expired. Reset password with \"Forgot password\" button.");
         }
 
         auditLog.AttemptResult = LoginAttempt.Succeeded;
