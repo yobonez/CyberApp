@@ -1,11 +1,17 @@
 ﻿using CyberApp.ApplicationService.DTO;
 using CyberApp.ApplicationService.Exceptions;
 using CyberApp.ApplicationService.Interfaces.Service;
+using CyberApp.Domain;
 using CyberApp.Shared.DTO;
+using CyberApp.Shared.Enums;
 
 namespace CyberApp.ApplicationService.Services;
 
-public class UserService(IIdentityService identityService) : IUserService
+public class UserService(
+    IIdentityService identityService,
+    ILoginLogService loginLogService,
+    IClientAuditContext clientContext
+    ) : IUserService
 {
     public async Task CreateAsync(CreateUserDto createUserDto, string password, string role = "Student")
     {
@@ -32,7 +38,32 @@ public class UserService(IIdentityService identityService) : IUserService
 
     public async Task<string> LoginAsync(string email, string password)
     {
+        var username = await identityService.GetUsernameByEmail(email);
+
+        var today = DateTime.Now;
+
+        var auditLog = new LoginLogDto()
+        {
+            Date = new DateOnly(today.Year, today.Month, today.Day),
+            Time = new TimeOnly(today.Hour, today.Minute, today.Second),
+            Ip = clientContext.Ip,
+            Host = clientContext.Hostname,
+            AttemptResult = LoginAttempt.Failed,
+            Username = username!
+        };
+
         var jwtToken = await identityService.LoginAsync(email, password);
+        if (jwtToken == "fail")
+        {
+            await loginLogService.RegisterLoginAttempt(auditLog);
+            throw new UnauthorizedAccessException("Wrong email or password.");
+        }
+
+        auditLog.AttemptResult = LoginAttempt.Succeeded;
+        await loginLogService.RegisterLoginAttempt(auditLog);
+
+
+        if (jwtToken is null)
 
         if (string.IsNullOrEmpty(jwtToken))
             throw new UnauthorizedException("Wrong email or password.");

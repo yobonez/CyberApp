@@ -143,7 +143,7 @@ public class IdentityService(
         var user = await userManager.FindByEmailAsync(email);
 
         if (user is null || !await userManager.CheckPasswordAsync(user, password))
-            throw new UnauthorizedAccessException("Wrong email or password.");
+            return "fail";
 
         var roles = await userManager.GetRolesAsync(user);
 
@@ -241,5 +241,15 @@ public class IdentityService(
                 .FirstOrDefaultAsync(u => u.user.Id == id);
 
         return user.role.Name;
+    }
+
+    public async Task<string?> GetUsernameByEmail(string email)
+    {
+        var user = await userManager.FindByEmailAsync(email);
+
+        if (user is null)
+            throw new KeyNotFoundException("User not found");
+
+        return user.UserName;
     }
 }

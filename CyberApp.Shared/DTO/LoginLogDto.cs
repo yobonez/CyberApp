@@ -9,5 +9,5 @@ public class LoginLogDto
     public required string Ip { get; set; }
     public required string Host { get; set; }
     public LoginAttempt AttemptResult { get; set; }
-    public required string Email { get; set; }
+    public required string Username { get; set; }
 }

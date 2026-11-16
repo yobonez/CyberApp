@@ -60,7 +60,7 @@ public class AuthController(IUserService userService) : ControllerBase
         //if (!isChallengePassed)
         //    return Forbid();
 
-        var jwtToken = await userService.LoginAsync(request.Username, request.Password);
+        var jwtToken = await userService.LoginAsync(request.Email, request.Password);
         return Ok(jwtToken);
     }
 

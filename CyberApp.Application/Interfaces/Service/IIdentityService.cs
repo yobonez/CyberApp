@@ -17,4 +17,5 @@ public interface IIdentityService
     //Task<IEnumerable<TeacherDto>> GetAllTeachers();
     Task<string> GetUserRole(string id);
     Task ChangeUserPassword(string email, string oldPassword, string newPassword);
+    Task<string?> GetUsernameByEmail(string email);
 }
