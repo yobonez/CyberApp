@@ -36,7 +36,7 @@ public class AuthController(IUserService userService) : ControllerBase
         };
 
         await userService.CreateAsync(createUserDto, signUpRequest.Password);
-        var jwtToken = await userService.LoginAsync(signUpRequest.Email, signUpRequest.Password);
+        var jwtToken = await userService.LoginAsync(signUpRequest.Email, signUpRequest.Password, isRegistering: true);
 
         return Ok(jwtToken);
     }

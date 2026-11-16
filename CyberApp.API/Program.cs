@@ -14,6 +14,7 @@ builder.Services.AddControllers();
 builder.Services.AddDBConnectionOptions();
 builder.Services.AddDB();
 builder.Services.AddDBIdentity();
+builder.Services.AddPasswordValidationOptions();
 builder.Services.AddServices();
 builder.Services.AddInfrastructure();
 

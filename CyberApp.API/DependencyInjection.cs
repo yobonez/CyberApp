@@ -30,10 +30,24 @@ public static class DependencyInjection
 
     public static IServiceCollection AddDBIdentity(this IServiceCollection services)
     {
-        services.AddIdentityCore<ApplicationUser>(options => options.SignIn.RequireConfirmedAccount = true)
+        services.AddIdentityCore<ApplicationUser>(options => {
+            options.SignIn.RequireConfirmedAccount = true;
+            options.Password.RequiredLength = 15;
+        })
                 .AddRoles<IdentityRole>()
                 .AddEntityFrameworkStores<ApplicationDbContext>()
+                .AddPasswordValidator<AdvancedSequencePasswordValidator>()
                 .AddDefaultTokenProviders();
+
+        return services;
+    }
+
+    public static IServiceCollection AddPasswordValidationOptions(this IServiceCollection services)
+    {
+        services.AddOptions<PasswordValidationOptions>()
+            .BindConfiguration(PasswordValidationOptions.Password)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
 
         return services;
     }

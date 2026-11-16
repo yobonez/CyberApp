@@ -45,7 +45,7 @@ public class UserService(
             throw new BadRequestException($"An error occurred while verifying your email. {result}");
     }
 
-    public async Task<string> LoginAsync(string email, string password)
+    public async Task<string> LoginAsync(string email, string password, bool isRegistering = false)
     {
         var user = await identityService.GetUserByEmail(email) 
             ?? throw new UnauthorizedAccessException("Wrong email or password.");
@@ -74,11 +74,15 @@ public class UserService(
             throw new UnauthorizedAccessException("Your one-time has been used or it expired. Reset password with \"Forgot password\" button.");
         }
 
-        auditLog.AttemptResult = LoginAttempt.Succeeded;
-        await loginLogService.RegisterLoginAttempt(auditLog);
+        if (!isRegistering)
+        {
+            auditLog.AttemptResult = LoginAttempt.Succeeded;
+            await loginLogService.RegisterLoginAttempt(auditLog);
+        }
 
 
         if (jwtToken is null)
+            throw new ArgumentException("Something went wrong.");
 
         if (string.IsNullOrEmpty(jwtToken))
             throw new UnauthorizedException("Wrong email or password.");
