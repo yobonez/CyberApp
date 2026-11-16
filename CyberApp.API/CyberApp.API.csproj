@@ -16,9 +16,22 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\CyberApp.ApplicationService\CyberApp.ApplicationService.csproj" />
+    <ProjectReference Include="..\CyberApp.Application\CyberApp.ApplicationService.csproj" />
     <ProjectReference Include="..\CyberApp.Infrastructure\CyberApp.Infrastructure.csproj" />
     <ProjectReference Include="..\CyberApp.Shared\CyberApp.Shared.csproj" />
   </ItemGroup>
+
+	<!--https://github.com/dotnet/aspnetcore/issues/58926#issuecomment-4024085605-->
+	<PropertyGroup>
+		<PublishTrimmed>true</PublishTrimmed>
+		<TrimMode>partial</TrimMode>
+		<JsonSerializerIsReflectionEnabledByDefault>true</JsonSerializerIsReflectionEnabledByDefault>
+		<MvcEnhancedModelMetadataSupport>true</MvcEnhancedModelMetadataSupport>
+	</PropertyGroup>
+
+	<ItemGroup>
+		<TrimmerRootAssembly Include="System.ComponentModel.TypeConverter" />
+		<TrimmerRootAssembly Include="Microsoft.AspNetCore.Mvc.Core" />
+	</ItemGroup>
   
 </Project>

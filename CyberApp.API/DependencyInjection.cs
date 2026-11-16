@@ -1,5 +1,9 @@
 ﻿using CyberApp.ApplicationService.Options;
+using CyberApp.Infrastructure.Entities.Identity;
+using CyberApp.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using System.Text;
@@ -8,6 +12,32 @@ namespace CyberApp.API;
 
 public static class DependencyInjection
 {
+    public static IServiceCollection AddDB(this IServiceCollection services)
+    {
+        services.AddDbContext<ApplicationDbContext>((sp, opts) =>
+        {
+            var connectionOptionsService = sp.GetRequiredService<IOptions<ConnectionOptions>>();
+            var options = connectionOptionsService.Value;
+
+            string connectionString = options.DbCredentials;
+            string dbVersion = options.DbVersion;
+
+            opts.UseMySql(connectionString, ServerVersion.Parse(dbVersion));
+        });
+
+        return services;
+    }
+
+    public static IServiceCollection AddDBIdentity(this IServiceCollection services)
+    {
+        services.AddIdentityCore<ApplicationUser>(options => options.SignIn.RequireConfirmedAccount = true)
+                .AddRoles<IdentityRole>()
+                .AddEntityFrameworkStores<ApplicationDbContext>();
+
+        return services;
+    }
+
+
     public static IServiceCollection AddAuthenticationWithJwtBearer(this IServiceCollection services)
     {
         services.AddAuthentication(options =>

@@ -5,14 +5,11 @@ namespace CyberApp.ApplicationService.Mappers;
 
 public static class ChangePasswordMapper
 {
-    public static ChangePasswordDto ToDto(this ChangePasswordRequest request, string userId)
+    public static ChangePasswordDto ToDto(this ChangePasswordRequest request, string email)
     {
-        bool success = Int32.TryParse(userId, out int id);
-        if (!success) throw new ArgumentException("Invalid UserId format");
-
         return new()
         {
-            UserId = id,
+            Email = email,
             OldPassword = request.OldPassword,
             NewPassword = request.NewPassword
         };

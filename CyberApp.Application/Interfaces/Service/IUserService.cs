@@ -1,11 +1,14 @@
-﻿using CyberApp.Shared.DTO;
+﻿using CyberApp.ApplicationService.DTO;
+using CyberApp.Shared.DTO;
 
 namespace CyberApp.ApplicationService.Interfaces.Service;
 
 public interface IUserService
 {
-    Task<string> LoginAsync(string login, string password);
+    public Task CreateAsync(CreateUserDto createUserDto, string password, string role = "Reader");
+    public Task VerifyEmailAsync(string email, string token);
+    public Task<string> LoginAsync(string email, string password);
+    public Task SendForgotPasswordRequestAsync(ForgotPasswordDto forgotPasswordDto);
+    public Task ResetPasswordAsync(ResetPasswordDto resetPasswordDto);
     Task ChangePassword(ChangePasswordDto changePasswordDto);
-    Task SendResetPasswordRequest(string email, Uri url);
-    Task ResetPassword(string token, string newPassword);
 }

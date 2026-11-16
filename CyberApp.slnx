@@ -1,7 +1,7 @@
 <Solution>
   <Project Path="CyberApp.APIClient/CyberApp.APIClient.csproj" Id="77315575-7bed-4f00-9228-8533cef7e055" />
   <Project Path="CyberApp.API/CyberApp.API.csproj" Id="3cd7fa76-b8fb-41af-b3ea-6891b71006cb" />
-  <Project Path="CyberApp.Application/CyberApp.Application.csproj" Id="5da37a9c-08b6-45c2-88f2-ac3335b83ff4" />
+  <Project Path="CyberApp.Application/CyberApp.ApplicationService.csproj" Id="5da37a9c-08b6-45c2-88f2-ac3335b83ff4" />
   <Project Path="CyberApp.Domain/CyberApp.Domain.csproj" Id="1b0bba5e-79a6-4721-a487-f08bc15551b7" />
   <Project Path="CyberApp.Infrastructure/CyberApp.Infrastructure.csproj" Id="138b25fe-cabe-451f-98c3-53714c6cc4db" />
   <Project Path="CyberApp.Shared/CyberApp.Shared.csproj" Id="d0fcb0ee-d6b3-41ab-b1b3-bb9918db5b07" />

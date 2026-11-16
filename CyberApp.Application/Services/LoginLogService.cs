@@ -1,4 +1,4 @@
-﻿using CyberApp.Application.Interfaces.Repository;
+﻿using CyberApp.ApplicationService.Interfaces.Repository;
 using CyberApp.ApplicationService.Interfaces.Repository;
 using CyberApp.ApplicationService.Interfaces.Service;
 using CyberApp.ApplicationService.Mappers;

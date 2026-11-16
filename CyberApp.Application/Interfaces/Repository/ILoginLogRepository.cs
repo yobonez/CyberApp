@@ -1,7 +1,7 @@
 ﻿using CyberApp.ApplicationService.Interfaces.Repositories;
 using CyberApp.Domain;
 
-namespace CyberApp.Application.Interfaces.Repository;
+namespace CyberApp.ApplicationService.Interfaces.Repository;
 
 public interface ILoginLogRepository : IRepository<Login>
 {

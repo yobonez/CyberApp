@@ -2,7 +2,7 @@
 using CyberApp.Domain;
 using Microsoft.EntityFrameworkCore;
 using Techniak.Infrastructure.Repository;
-using CyberApp.Application.Interfaces.Repository;
+using CyberApp.ApplicationService.Interfaces.Repository;
 
 namespace CyberApp.Infrastructure.Repository;
 

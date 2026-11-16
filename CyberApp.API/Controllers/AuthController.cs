@@ -1,10 +1,12 @@
-﻿using CyberApp.ApplicationService.Interfaces.Service;
+﻿using CyberApp.ApplicationService.DTO;
+using CyberApp.ApplicationService.Interfaces.Service;
 using CyberApp.ApplicationService.Mappers;
 using CyberApp.Shared.Claims;
 using CyberApp.Shared.Requests;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.Extensions;
 using Microsoft.AspNetCore.Mvc;
+using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 
 namespace CyberApp.API.Controllers;
@@ -32,14 +34,15 @@ public class AuthController(IUserService userService) : ControllerBase
     [HttpPost("changePassword")]
     public async Task<IActionResult> ChangePassword(ChangePasswordRequest changePasswordRequest)
     {
-        var existingUserId = User.FindFirstValue(CyberAppClaimTypes.UserId);
-        if (existingUserId is null) return Unauthorized();
+        var existingUserEmail = User.FindFirstValue(JwtRegisteredClaimNames.Email);
+        if (existingUserEmail is null) return Unauthorized();
 
-        var changePasswordDto = changePasswordRequest.ToDto(existingUserId);
+        var changePasswordDto = changePasswordRequest.ToDto(existingUserEmail);
 
         await userService.ChangePassword(changePasswordDto);
         return Ok("success");
     }
+
 
     [HttpPost("forgotPassword")]
     [AllowAnonymous]
@@ -49,9 +52,17 @@ public class AuthController(IUserService userService) : ControllerBase
         //if (!isChallengePassed)
         //    return Forbid();
 
-        Uri url = new Uri(Request.GetDisplayUrl());
+        Uri uri = new Uri(Request.GetDisplayUrl());
 
-        await userService.SendResetPasswordRequest(forgotPasswordRequest.Email, url);
+        var url = $"{uri.Scheme}://{uri.Authority}/resetPassword";
+
+        var dto = new ForgotPasswordDto()
+        {
+            Email = forgotPasswordRequest.Email,
+            CallbackUrl = url
+        };
+
+        await userService.SendForgotPasswordRequestAsync(dto);
 
         return Ok("success");
     }
@@ -64,7 +75,17 @@ public class AuthController(IUserService userService) : ControllerBase
         //if (!isChallengePassed)
         //    return Forbid();
 
-        await userService.ResetPassword(resetPasswordRequest.Token, resetPasswordRequest.NewPassword);
+        var existingUserEmail = User.FindFirstValue(JwtRegisteredClaimNames.Email);
+        if (existingUserEmail is null) return Unauthorized();
+
+        var dto = new ResetPasswordDto()
+        {
+            Email = existingUserEmail,
+            NewPassword = resetPasswordRequest.NewPassword,
+            ResetCode = resetPasswordRequest.ResetCode
+        };
+
+        await userService.ResetPasswordAsync(dto);
 
         return Ok("success");
     }

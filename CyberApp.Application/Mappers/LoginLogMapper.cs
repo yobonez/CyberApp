@@ -15,7 +15,7 @@ public static class LoginLogMapper
             Ip = entity.Ip,
             Host = entity.Host,
             AttemptResult = entity.Result ? LoginAttempt.Succeeded : LoginAttempt.Failed,
-            Username = entity.Username,
+            Email = entity.Username,
         };
     }
 
@@ -33,7 +33,7 @@ public static class LoginLogMapper
             Ip = dto.Ip,
             Host = dto.Host,
             Result = dto.AttemptResult == LoginAttempt.Succeeded,
-            Username = dto.Username
+            Username = dto.Email
         };
     }
 }

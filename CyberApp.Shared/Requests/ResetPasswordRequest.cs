@@ -4,6 +4,7 @@
 public class ResetPasswordRequest
 {
     //public required string TurnstileToken { get; set; } TODO: too early
-    public required string Token { get; set; }
+    public required string Email { get; set; }
+    public required string ResetCode { get; set; }
     public required string NewPassword { get; set; }
 }

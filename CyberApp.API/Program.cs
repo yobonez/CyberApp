@@ -1,25 +1,26 @@
+using CyberApp.API;
+using CyberApp.API.Middleware;
+using CyberApp.ApplicationService;
 
-using CyberApp.Infrastructure.Entities.Identity;
-using CyberApp.Infrastructure.Persistence;
-using Microsoft.AspNetCore.Identity;
-using Microsoft.EntityFrameworkCore;
 using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateSlimBuilder(args);
 
-var connectionString = builder.Configuration.GetConnectionString("Connection");
 
-builder.Services.AddDbContext<ApplicationDbContext>(options =>
-    options.UseMySql(connectionString, ServerVersion.AutoDetect(connectionString)));
+builder.Services.AddControllers();
 
-builder.Services.AddIdentityCore<ApplicationUser>(options => options.SignIn.RequireConfirmedAccount = true)
-    .AddRoles<IdentityRole>()
-    .AddEntityFrameworkStores<ApplicationDbContext>();
+builder.Services.AddDBConnectionOptions();
+builder.Services.AddDB();
+builder.Services.AddDBIdentity();
 
+builder.Services.AddAuthenticationWithJwtBearer();
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
+
+app.UseExceptionHandler();
+app.UseMiddleware<LoginAuditMiddleware>();
 
 app.UseHttpsRedirection();
 if (app.Environment.IsDevelopment())

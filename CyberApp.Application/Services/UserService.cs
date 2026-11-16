@@ -1,148 +1,72 @@
-﻿using CyberApp.ApplicationService.Helpers;
+﻿using CyberApp.ApplicationService.DTO;
+using CyberApp.ApplicationService.Exceptions;
+using CyberApp.ApplicationService.Exceptions;
 using CyberApp.ApplicationService.Interfaces.Repository;
 using CyberApp.ApplicationService.Interfaces.Service;
-using CyberApp.ApplicationService.Options;
-using CyberApp.Shared.Claims;
 using CyberApp.Shared.DTO;
-using CyberApp.Shared.Enums;
-using Microsoft.AspNet.Identity;
-using Microsoft.AspNetCore.WebUtilities;
-using Microsoft.Extensions.Options;
-using Microsoft.IdentityModel.Tokens;
-using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
+using System.Security.Principal;
 
 namespace CyberApp.ApplicationService.Services;
 
-public class UserService(
-    //IUserRepository userRepository,
-    //ICryptographicService cryptographicService,
-    ILoginLogService loginLogService,
-    IClientAuditContext clientContext,
-    //PasswordResetTokenService passResetService,
-    IEmailService emailService,
-    IUnitOfWork unitOfWork) : IUserService
+public class UserService(IIdentityService identityService) : IUserService
 {
-
-    private bool IsValidPassword(string providedPassword, string storedHashedPassword)
-        => cryptographicService.VerifyHmacSha256(providedPassword, storedHashedPassword);
-
-
-    public async Task<string> LoginAsync(string login, string password)
+    public async Task CreateAsync(CreateUserDto createUserDto, string password, string role = "Student")
     {
-        var user = await userRepository.GetUserByUsername(login);
+        var userExistsByName = await identityService.UserExistByNameAsync(createUserDto.UserName);
+        var userExistsByEmail = await identityService.UserExistByEmailAsync(createUserDto.Email);
 
-        var today = DateTime.Now;
+        if (userExistsByName || userExistsByEmail)
+            throw new ConflictException("User already exists.");
 
-        var auditLog = new LoginLogDto()
-        {
-            Date = new DateOnly(today.Year, today.Month, today.Day),
-            Time = new TimeOnly(today.Hour, today.Minute, today.Second),
-            Ip = clientContext.Ip,
-            Host = clientContext.Hostname,
-            AttemptResult = LoginAttempt.Failed,
-            Username = user?.Username ?? login,
-        };
+        var result = await identityService.CreateUserAsync(createUserDto, password);
 
-        if (user is null || !IsValidPassword(password, user.Password))
-        {
-            await loginLogService.RegisterLoginAttempt(auditLog);
-            throw new UnauthorizedAccessException("Wrong email or password.");
-        }
-        else
-        {
-            auditLog.AttemptResult = LoginAttempt.Succeeded;
-            await loginLogService.RegisterLoginAttempt(auditLog);
-        }
+        if (result is not "Succeeded")
+            throw new BadRequestException(result);
 
-        var signingKey = new SymmetricSecurityKey(
-            Convert.FromBase64String(jwtOptions.Value.SecretKey!)); // TODO: argon
+        await identityService.AddUserToRoleAsync(createUserDto.UserName, role);
+    }
 
-        var credentials = new SigningCredentials(signingKey, SecurityAlgorithms.HmacSha512); // TODO: argon
+    public async Task VerifyEmailAsync(string email, string token)
+    {
+        var result = await identityService.VerifyEmailAsync(email, token);
+        if (result is not "Succeeded")
+            throw new BadRequestException($"An error occurred while verifying your email. {result}");
+    }
 
-        List<Claim> claims =
-        [
-            new Claim(CyberAppClaimTypes.UserId, $"{user.Id}"),
-            new Claim(JwtRegisteredClaimNames.Sub, user.Username),
-            new Claim(JwtRegisteredClaimNames.Name, user.Odb),
-            new Claim(JwtRegisteredClaimNames.Email, user.Email)
-        ];
+    public async Task<string> LoginAsync(string email, string password)
+    {
+        var jwtToken = await identityService.LoginAsync(email, password);
 
-        var tokenDescriptor = new SecurityTokenDescriptor
-        {
-            Subject = new ClaimsIdentity(claims),
-            Expires = DateTime.UtcNow.AddMinutes(jwtOptions.Value.ExpirationInMinutes),
-            SigningCredentials = credentials,
-            Issuer = jwtOptions.Value.Issuer,
-            Audience = jwtOptions.Value.Audience
-        };
+        if (string.IsNullOrEmpty(jwtToken))
+            throw new UnauthorizedException("Wrong email or password.");
 
-        var tokenHandler = new JwtSecurityTokenHandler();
-        var accessToken = tokenHandler.CreateToken(tokenDescriptor);
+        return jwtToken;
+    }
 
+    public async Task SendForgotPasswordRequestAsync(ForgotPasswordDto forgotPasswordDto)
+        => await identityService.SendForgotPasswordRequestAsync(forgotPasswordDto);
 
-        var tokenString = tokenHandler.WriteToken(accessToken);
+    public async Task ResetPasswordAsync(ResetPasswordDto resetPasswordDto)
+    {
+        var result = await identityService.ResetPasswordAsync(resetPasswordDto);
+        if (result is not "Succeeded")
+            throw new BadRequestException("An error occurred while resetting your password.");
+    }
 
-        return tokenString;
+    private async Task AssignUserRoleAsync(string username, string role)
+    {
+        if (!await identityService.UserExistByNameAsync(username))
+            throw new NotFoundException($"User {username} doesn't exist.");
+
+        await identityService.AddUserToRoleAsync(username, role);
     }
 
     public async Task ChangePassword(ChangePasswordDto changePasswordDto)
     {
-        uint uid = Convert.ToUInt32(changePasswordDto.UserId);
+        var email = changePasswordDto.Email;
 
-        var user = await userRepository.CustomGetByIdAsync(uid);
-
-        if (user is null ||
-            string.IsNullOrWhiteSpace(changePasswordDto.OldPassword) ||
-            !IsValidPassword(changePasswordDto.OldPassword, user.Password))
-        {
-            throw new UnauthorizedAccessException("Błędne hasło.");
-        }
-        else
-        {
-            if (string.IsNullOrWhiteSpace(changePasswordDto.NewPassword)) throw new ArgumentException("Pole nowego hasła nie może być puste.");
-            byte[] newHashedPass = cryptographicService.SaltAndHashPass(changePasswordDto.NewPassword);
-
-            string newHash = Convert.ToHexString(newHashedPass).ToLower() ?? "";
-
-            if (user.Password == newHash) throw new ArgumentException("Nowe hasło nie może być takie same jak stare.");
-            if (string.IsNullOrWhiteSpace(newHash)) throw new ArgumentException("Wystąpił błąd.");
-
-            await userRepository.ChangePassword(changePasswordDto.UserId, newHash);
-            await unitOfWork.SaveChangesAsync();
-        }
-    }
-
-    public async Task SendResetPasswordRequest(string email, Uri validUrl)
-    {
-        var user = await userRepository.GetUserByEmail(email);
-        if (user is null) return;
-
-        var authority = new Uri(jwtOptions.Value.Audience!).Authority;
-
-        var url = $"{validUrl.Scheme}://{authority}/resetPassword";
-
-        var resetToken = passResetService.GenerateToken(user.Id.ToString());
-        url = QueryHelpers.AddQueryString(url, "token", resetToken);
-
-        var messageContent = EmailHelper.GetResetEmailContent(url);
-        emailService.SendEmail(email, "Reset hasła", messageContent);
-    }
-
-    public async Task ResetPassword(string token, string newPassword)
-    {
-        var userId = passResetService.ValidateToken(token, out var isValid);
-        if (!isValid) throw new UnauthorizedAccessException("Reset unieważniony po czasie. Wyślij nowe zapytanie o reset.");
-
-        var user = await userRepository.CustomGetByIdAsync(UInt32.Parse(userId!));
-        if (user is null) throw new ArgumentException("Wystąpił błąd podczas wyszukiwania użytkownika.");
-
-        byte[] newHashedPass = cryptographicService.SaltAndHashPass(newPassword);
-        string newHash = Convert.ToHexString(newHashedPass).ToLower() ?? "";
-
-        if (user.Password == newHash) throw new ArgumentException("Nowe hasło nie może być takie samo jak obecne.");
-
-        await userRepository.ChangePassword(user.Id, newHash);
-        await unitOfWork.SaveChangesAsync();
+        var userExists = await identityService.UserExistByEmailAsync(email);
+        if (userExists)
+            await identityService.ChangeUserPassword(email, changePasswordDto.OldPassword, changePasswordDto.NewPassword);
     }
 }

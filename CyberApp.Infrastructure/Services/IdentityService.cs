@@ -16,14 +16,15 @@ using CyberApp.ApplicationService.Exceptions;
 using CyberApp.Infrastructure.Persistence;
 using CyberApp.ApplicationService.Options;
 using CyberApp.ApplicationService.Interfaces.Service;
+using CyberApp.ApplicationService.DTO;
 
 namespace CyberApp.Infrastructure.Identity.Services;
 
 public class IdentityService(
     UserManager<ApplicationUser> userManager,
     ApplicationDbContext dbContext,
-    IOptions<JwtOptions> jwtOptions
-    //IEmailSender emailService
+    IOptions<JwtOptions> jwtOptions,
+    IEmailService emailService
     ) : IIdentityService
 {
     public async Task<bool> UserExistByIdAsync(string id)
@@ -43,92 +44,90 @@ public class IdentityService(
         return user is not null;
     }
 
-    //public async Task SendForgotPasswordRequestAsync(ForgotPasswordDto forgotPasswordDto)
-    //{
-    //    var user = await userManager.FindByEmailAsync(forgotPasswordDto.Email);
+    public async Task SendForgotPasswordRequestAsync(ForgotPasswordDto forgotPasswordDto)
+    {
+        var user = await userManager.FindByEmailAsync(forgotPasswordDto.Email);
 
-    //    if (user is not null)
-    //    {
-    //        var token = await userManager.GeneratePasswordResetTokenAsync(user);
+        if (user is not null)
+        {
+            var token = await userManager.GeneratePasswordResetTokenAsync(user);
 
-    //        var queryParams = new Dictionary<string, string?>
-    //        {
-    //            { "resetToken", token },
-    //            { "email", forgotPasswordDto.Email }
-    //        };
-    //        var callback = QueryHelpers.AddQueryString(forgotPasswordDto.CallbackUrl, queryParams);
+            var queryParams = new Dictionary<string, string?>
+            {
+                { "resetToken", token },
+                { "email", forgotPasswordDto.Email }
+            };
+            var callback = QueryHelpers.AddQueryString(forgotPasswordDto.CallbackUrl, queryParams);
 
-    //        await emailService.SendEmailAsync(user.Email, "CyberAppUI - Password reset has been requested",
-    //            $"""
-				//	 <h1>CyberAppUI</h1>
-				//	 <p>Here's your password reset link: <a href='{callback}'>click here</a>'.</p>
-				//	 <p>If you didn't request this, please ignore this email.</p>
-				//	 """); // TODO: organization name and static html of password reset request
-    //    }
-    //}
+            emailService.SendEmail(user.Email, "CyberAppUI - Password reset has been requested",
+                $"""
+					 <h1>CyberAppUI</h1>
+					 <p>Here's your password reset link: <a href='{callback}'>click here</a>'.</p>
+					 <p>If you didn't request this, please ignore this email.</p>
+					 """); 
+        }
+    }
 
-    //public async Task<string> ResetPasswordAsync(ResetPasswordDto resetPasswordDto)
-    //{
-    //    var user = await userManager.FindByEmailAsync(resetPasswordDto.Email);
-    //    var result = "";
+    public async Task<string> ResetPasswordAsync(ResetPasswordDto resetPasswordDto)
+    {
+        var user = await userManager.FindByEmailAsync(resetPasswordDto.Email);
+        var result = "";
 
-    //    if (user is not null)
-    //        result = (await userManager.ResetPasswordAsync(user, resetPasswordDto.ResetCode, resetPasswordDto.NewPassword))
-    //            .ToString();
+        if (user is not null)
+            result = (await userManager.ResetPasswordAsync(user, resetPasswordDto.ResetCode, resetPasswordDto.NewPassword))
+                .ToString();
 
-    //    return result;
-    //}
+        return result;
+    }
 
     public async Task<string> VerifyEmailAsync(string email, string token)
     {
         var user = await userManager.FindByEmailAsync(email);
         var result = "";
 
-        ; if (user is not null)
+        if (user is not null)
             result = (await userManager.ConfirmEmailAsync(user, token))
                 .ToString();
 
         return result;
     }
 
-    //public async Task<string> CreateUserAsync(CreateUserDto createUserDto, string password)
-    //{
-    //    var user = new ApplicationUser
-    //    {
-    //        UserName = createUserDto.UserName,
-    //        FirstName = createUserDto.FirstName,
-    //        LastName = createUserDto.LastName,
-    //        Email = createUserDto.Email
-    //    };
+    public async Task<string> CreateUserAsync(CreateUserDto createUserDto, string password)
+    {
+        var user = new ApplicationUser
+        {
+            UserName = createUserDto.UserName,
+            Email = createUserDto.Email
+        };
 
-    //    var result = await userManager.CreateAsync(user, password);
+        var result = await userManager.CreateAsync(user, password);
 
-    //    if (result.Succeeded)
-    //        await SendEmailVerificationCode(createUserDto);
+        if (result.Succeeded)
+            await SendEmailVerificationCode(createUserDto);
 
-    //    return result.ToString();
-    //}
+        return result.ToString();
+    }
 
-    //private async Task SendEmailVerificationCode(CreateUserDto userDto)
-    //{
-    //    var user = await userManager.FindByEmailAsync(userDto.Email);
+    private async Task SendEmailVerificationCode(CreateUserDto userDto)
+    {
+        var user = await userManager.FindByEmailAsync(userDto.Email);
 
-    //    var token = await userManager.GenerateEmailConfirmationTokenAsync(user!);
+        var token = await userManager.GenerateEmailConfirmationTokenAsync(user!);
 
-    //    var queryParams = new Dictionary<string, string?>
-    //    {
-    //        { "verifyToken", token },
-    //        { "email", user!.Email }
-    //    };
-    //    var callback = QueryHelpers.AddQueryString(userDto.CallbackUrl, queryParams);
+        var queryParams = new Dictionary<string, string?>
+        {
+            { "verifyToken", token },
+            { "email", user!.Email }
+        };
+        var callback = QueryHelpers.AddQueryString(userDto.CallbackUrl, queryParams);
 
-    //    await emailService.SendEmailAsync(user.Email, "CyberApp - Email verification",
-    //        $"""
-				// <h1>CyberApp</h1>
-				// <p>Here's your verification link: <a href='{callback}'>click here</a>'.</p>
-				// <p>If you didn't request this, please ignore this email.</p>
-				// """);
-    //}
+        emailService.SendEmail(user.Email, "CyberApp - Email verification",
+            $"""
+     <h1>CyberApp</h1>
+     <p>Here's your verification link: <a href='{callback}'>click here</a>'.</p>
+     <p>If you didn't request this, please ignore this email.</p>
+     """);
+    }
 
     public async Task AddUserToRoleAsync(string username, string role)
     {
@@ -177,6 +176,12 @@ public class IdentityService(
         return tokenString;
     }
 
+    public async Task ChangeUserPassword(string email, string oldPassword, string newPassword)
+    {
+        var user = await userManager.FindByEmailAsync(email) ?? throw new KeyNotFoundException("An error has ocurred.");
+        await userManager.ChangePasswordAsync(user, oldPassword, newPassword);
+    }
+
     //public async Task<OwnerDto> GetOwnerById(string id)
     //{
     //    var owner = await userManager.FindByIdAsync(id);
@@ -187,7 +192,7 @@ public class IdentityService(
     //    return new OwnerDto
     //    {
     //        Id = owner.Id,
-    //        Username = $"{owner.FirstName} {owner.LastName}",
+    //        Username = $"{owner.Username}",
     //        Email = owner.Email
     //    };
     //}
