@@ -177,7 +177,7 @@ public class IdentityService(
         if (user is null || !await userManager.CheckPasswordAsync(user, password))
             return "fail";
 
-        if (user.TemporaryPasswordExpiresAt is not null)
+        if (user.MustChangePassword && user.TemporaryPasswordExpiresAt is not null)
         {
             if (DateTime.UtcNow > user.TemporaryPasswordExpiresAt)
                 return "tempExpired";
@@ -222,6 +222,11 @@ public class IdentityService(
                 ?? throw new KeyNotFoundException("User not found.");
 
         var result = await userManager.ChangePasswordAsync(user, oldPassword, newPassword);
+
+        user.MustChangePassword = false;
+        user.TemporaryPasswordExpiresAt = DateTimeOffset.MinValue;
+
+        await userManager.UpdateAsync(user);
 
         if (!result.Succeeded)
         {
