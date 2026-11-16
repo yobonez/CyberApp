@@ -21,4 +21,8 @@
     <ProjectReference Include="..\CyberApp.Shared\CyberApp.Shared.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Folder Include="Migrations\" />
+  </ItemGroup>
+
 </Project>

@@ -8,8 +8,7 @@ namespace CyberApp.Infrastructure.Repository
     {
         public void MigrateDbIfItHasPendingMigrations()
         {
-            if (dbContext.Database.GetPendingMigrations().Any())
-                dbContext.Database.Migrate();
+            dbContext.Database.Migrate();
         }
 
         public async Task SaveChangesAsync() =>
