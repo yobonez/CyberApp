@@ -103,18 +103,25 @@ public class IdentityService(
             TemporaryPasswordExpiresAt = byAdmin ? DateTimeOffset.UtcNow.AddHours(24) : null
         };
 
+        if (byAdmin)
+        {
+            var createResult = await userManager.CreateAsync(user); // manual creation to bypass rules
+            if (!createResult.Succeeded)
+                throw new BadRequestException(createResult.Errors.ToString());
+
+            user.PasswordHash = userManager.PasswordHasher.HashPassword(user, password);
+            await userManager.UpdateAsync(user);
+
+            createUserDto.TemporaryPassword = password;
+            await SendTemporaryPassword(createUserDto);
+
+            return createResult.ToString();
+        }
+
         var result = await userManager.CreateAsync(user, password);
 
         if (result.Succeeded)
-        {
-            if (byAdmin)
-            {
-                createUserDto.TemporaryPassword = password;
-                await SendTemporaryPassword(createUserDto);
-            }
-            else
-                await SendEmailVerificationCode(createUserDto);
-        }
+            await SendEmailVerificationCode(createUserDto);
 
         return result.ToString();
     }
@@ -147,7 +154,7 @@ public class IdentityService(
         emailService.SendEmail(user.Email, "CyberApp - Registration by an Administrator",
             $"""
      <h1>CyberApp</h1>
-     <p>Here's your temporary password: <u>{userDto.TemporaryPassword}</u>'.</p>
+     <p>Here's your temporary password: <u>{userDto.TemporaryPassword}</u>.</p>
      <p>After you log-in, you must change your password in 12h span, otherwise you'll need to reset your password.</p>
      <p>If you didn't request this, please ignore this email.</p>
      """);
@@ -175,7 +182,7 @@ public class IdentityService(
             if (DateTime.UtcNow > user.TemporaryPasswordExpiresAt)
                 return "tempExpired";
             else
-                user.TemporaryPasswordExpiresAt = DateTime.MinValue; //onetime
+                user.TemporaryPasswordExpiresAt = DateTimeOffset.MinValue; //onetime
         }
 
         var roles = await userManager.GetRolesAsync(user);

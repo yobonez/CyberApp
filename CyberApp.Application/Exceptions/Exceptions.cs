@@ -2,55 +2,55 @@
 
 namespace CyberApp.ApplicationService.Exceptions
 {
-    public class AlreadyExistsException : Exception
+    public class AlreadyExistsException : AppException
     {
         public AlreadyExistsException(string message) : base(message)
         {
         }
     }
-    public class BadRequestException : Exception
+    public class BadRequestException : AppException
     {
         public BadRequestException(string message) : base(message)
         {
         }
     }
 
-    public class ForbiddenException : Exception
+    public class ForbiddenException : AppException
     {
         public ForbiddenException(string message) : base(message)
         {
         }
     }
 
-    public class NotFoundException : Exception
+    public class NotFoundException : AppException
     {
         public NotFoundException(string message) : base(message)
         {
         }
     }
 
-    public class TooManyRequestsException : Exception
+    public class TooManyRequestsException : AppException
     {
         public TooManyRequestsException(string message) : base(message)
         {
         }
     }
 
-    public class UnauthorizedException : Exception
+    public class UnauthorizedException : AppException
     {
         public UnauthorizedException(string message) : base(message)
         {
         }
     }
 
-    public class UnprocessableEntityException : Exception
+    public class UnprocessableEntityException : AppException
     {
         public UnprocessableEntityException(string message) : base(message)
         {
         }
     }
 
-    public class WrongArgumentException : Exception
+    public class WrongArgumentException : AppException
     {
         public WrongArgumentException(string message) : base(message)
         {
