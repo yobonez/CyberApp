@@ -15,7 +15,7 @@ using CyberApp.ApplicationService.Exceptions;
 //using CyberApp.Infrastructure.Identity.Options;
 using CyberApp.Infrastructure.Persistence;
 using CyberApp.ApplicationService.Options;
-using CyberApp.Application.Interfaces.Service;
+using CyberApp.ApplicationService.Interfaces.Service;
 
 namespace CyberApp.Infrastructure.Identity.Services;
 
