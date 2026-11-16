@@ -21,6 +21,8 @@ if (builder.Environment.IsDevelopment())
     builder.Services.AddSeeder();
 }
 
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+
 builder.Services.AddAuthenticationWithJwtBearer();
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();

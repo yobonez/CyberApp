@@ -1,7 +1,9 @@
-﻿using Microsoft.AspNetCore.Diagnostics;
+﻿using CyberApp.ApplicationService.Exceptions;
+using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CyberApp.API.Middleware;
+
 
 public sealed class GlobalExceptionHandler(
     ILogger<GlobalExceptionHandler> logger,
@@ -15,17 +17,17 @@ public sealed class GlobalExceptionHandler(
         logger.LogError(exception, "Unhandled exception occurred. TraceId: {TraceId}",
             httpContext.TraceIdentifier);
 
-        var message = MapException(exception);
+        var (statusCode, title) = MapException(exception);
 
-        var statusCode = httpContext.Response.StatusCode;
+        httpContext.Response.StatusCode = statusCode;
 
         var problemDetails = new ProblemDetails
         {
             Status = statusCode,
-            Title = "Some exception im lazy",
+            Title = title,
             Type = GetProblemType(statusCode),
             Instance = httpContext.Request.Path,
-            Detail = exception.Message
+            Detail = GetSafeErrorMessage(exception, httpContext)
         };
 
         problemDetails.Extensions["traceId"] = httpContext.TraceIdentifier;
@@ -38,13 +40,13 @@ public sealed class GlobalExceptionHandler(
         });
     }
 
-    private static string MapException(Exception exception) => exception switch
+    private static (int StatusCode, string Title) MapException(Exception exception) => exception switch
     {
-        //AppException appEx => ((int)appEx.StatusCode, appEx.Message),
-        //ArgumentNullException ex => ex.Message,
-        //ArgumentException => ,
-        //UnauthorizedAccessException => (StatusCodes.Status401Unauthorized, "Unauthorized"),
-        _ => exception.Message
+        AppException appEx => ((int)appEx.StatusCode, appEx.Message),
+        ArgumentNullException => (StatusCodes.Status400BadRequest, "Invalid argument provided"),
+        ArgumentException => (StatusCodes.Status400BadRequest, "Invalid argument provided"),
+        UnauthorizedAccessException => (StatusCodes.Status401Unauthorized, "Unauthorized"),
+        _ => (StatusCodes.Status500InternalServerError, "An unexpected error occurred")
     };
 
     private static string GetProblemType(int statusCode) => statusCode switch
@@ -56,4 +58,14 @@ public sealed class GlobalExceptionHandler(
         409 => "https://tools.ietf.org/html/rfc9110#section-15.5.10",
         _ => "https://tools.ietf.org/html/rfc9110#section-15.6.1"
     };
+
+    private static string? GetSafeErrorMessage(Exception exception, HttpContext context)
+    {
+        var env = context.RequestServices.GetRequiredService<IHostEnvironment>();
+        if (env.IsDevelopment())
+        {
+            return exception.Message;
+        }
+        return exception is AppException ? exception.Message : null;
+    }
 }

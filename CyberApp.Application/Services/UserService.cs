@@ -16,7 +16,7 @@ public class UserService(IIdentityService identityService) : IUserService
         var userExistsByEmail = await identityService.UserExistByEmailAsync(createUserDto.Email);
 
         if (userExistsByName || userExistsByEmail)
-            throw new ConflictException("User already exists.");
+            throw new WrongArgumentException("User already exists.");
 
         var result = await identityService.CreateUserAsync(createUserDto, password);
 

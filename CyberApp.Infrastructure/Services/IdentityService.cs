@@ -143,7 +143,7 @@ public class IdentityService(
         var user = await userManager.FindByEmailAsync(email);
 
         if (user is null || !await userManager.CheckPasswordAsync(user, password))
-            throw new UnauthorizedException("Wrong email or password.");
+            throw new UnauthorizedAccessException("Wrong email or password.");
 
         var roles = await userManager.GetRolesAsync(user);
 
