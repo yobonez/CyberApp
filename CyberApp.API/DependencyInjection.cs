@@ -69,6 +69,7 @@ public static class DependencyInjection
                     ValidateIssuerSigningKey = true,
                     ValidIssuer = jwtOptions!.Value.Issuer,
                     ValidAudience = jwtOptions!.Value.Audience,
+                    RoleClaimType = "role",
                     IssuerSigningKey =
                         new SymmetricSecurityKey(secretKey)
                 };

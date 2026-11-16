@@ -1,4 +1,5 @@
 ﻿using CyberApp.ApplicationService.DTO;
+using CyberApp.Shared.DTO;
 
 namespace CyberApp.ApplicationService.Interfaces.Service;
 
@@ -18,4 +19,5 @@ public interface IIdentityService
     Task<string> GetUserRole(string id);
     Task ChangeUserPassword(string email, string oldPassword, string newPassword);
     Task<string?> GetUsernameByEmail(string email);
+    Task<List<UserDto>> GetAllRoleUsersAsync(string roleName);
 }

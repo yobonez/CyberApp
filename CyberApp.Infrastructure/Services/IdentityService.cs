@@ -205,7 +205,7 @@ public class IdentityService(
     //    };
     //}
 
-    //public async Task<IEnumerable<TeacherDto>> GetAllTeachers()
+    //public async Task<IEnumerable<UserDto>> GetAllUsers()
     //{
     //    return await userManager.Users
     //            .Join(dbContext.UserRoles,
@@ -216,13 +216,11 @@ public class IdentityService(
     //                ur => ur.userRole.RoleId,
     //                role => role.Id,
     //                (ur, role) => new { ur.user, role })
-    //            .Where(x => x.role.Name == "Teacher")
-    //            .Select(u => new TeacherDto
+    //            .Select(u => new UserDto
     //            {
     //                Id = u.user.Id,
-    //                FirstName = u.user.FirstName,
-    //                LastName = u.user.LastName,
-    //                Email = u.user.Email
+    //                Username = u.user.UserName,
+    //                Email = u.user.Email,
     //            })
     //            .ToListAsync();
     //}
@@ -251,5 +249,23 @@ public class IdentityService(
             throw new KeyNotFoundException("User not found");
 
         return user.UserName;
+    }
+
+    public async Task<List<UserDto>> GetAllRoleUsersAsync(string roleName)
+    {
+        var resultUsers = new List<UserDto>();
+        var identityUsers = await userManager.GetUsersInRoleAsync(roleName);
+
+        foreach (var identityUser in identityUsers)
+        {
+            resultUsers.Add(new UserDto()
+            {
+                Id = identityUser.Id,
+                Email = identityUser.Email,
+                Username = identityUser.UserName
+            });
+        }
+
+        return resultUsers;
     }
 }
