@@ -10,7 +10,7 @@ public static class DependencyInjection
     public static IServiceCollection AddDBConnectionOptions(this IServiceCollection services)
     {   
         services.AddOptions<ConnectionOptions>()
-            .BindConfiguration("")
+            .BindConfiguration(ConnectionOptions.Connection)
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
@@ -20,7 +20,7 @@ public static class DependencyInjection
     public static IServiceCollection AddTurnstileConfiguration(this IServiceCollection services)
     {
         //services.AddOptions<TurnstileOptions>()
-        //    .BindConfiguration("")
+        //    .BindConfiguration(TurnstileOptions.Turnstile)
         //    .ValidateDataAnnotations()
         //    .ValidateOnStart();
 

@@ -4,7 +4,7 @@ using CyberApp.ApplicationService;
 
 using Scalar.AspNetCore;
 
-var builder = WebApplication.CreateSlimBuilder(args);
+var builder = WebApplication.CreateBuilder(args);
 
 
 builder.Services.AddControllers();
@@ -16,6 +16,8 @@ builder.Services.AddDBIdentity();
 builder.Services.AddAuthenticationWithJwtBearer();
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
+
+
 
 var app = builder.Build();
 

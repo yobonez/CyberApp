@@ -40,6 +40,11 @@ public static class DependencyInjection
 
     public static IServiceCollection AddAuthenticationWithJwtBearer(this IServiceCollection services)
     {
+        services.AddOptions<JwtOptions>()
+            .BindConfiguration(JwtOptions.Jwt)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
         services.AddAuthentication(options =>
         {
             options.DefaultAuthenticateScheme = JwtBearerDefaults.AuthenticationScheme;
