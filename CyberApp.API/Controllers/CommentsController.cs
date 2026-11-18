@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
+using System.IdentityModel.Tokens.Jwt;
 
 namespace CyberApp.API.Controllers;
 
@@ -23,7 +24,7 @@ public class CommentsController(ICommentService commentService) : ControllerBase
     }
 
     [HttpPost]
-    [Authorize(Roles = "Reader,Redactor,Admin")]
+    [Authorize(Roles = "Reader,Redactor,Administrator")]
     [EndpointSummary("Post a comment on a published article")]
     public async Task<Results<Ok<CommentDto>, NotFound>> PostComment(
         int articleId,
@@ -31,7 +32,7 @@ public class CommentsController(ICommentService commentService) : ControllerBase
     {
         try
         {
-            var userId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+            var userId = User.FindFirstValue(JwtRegisteredClaimNames.Sub)!;
             var comment = await commentService.AddCommentAsync(request.ToDto(articleId, userId));
             return TypedResults.Ok(comment);
         }
@@ -42,11 +43,11 @@ public class CommentsController(ICommentService commentService) : ControllerBase
     }
 
     [HttpDelete("{commentId:int}")]
-    [Authorize(Roles = "Reader,Redactor,Admin")]
+    [Authorize(Roles = "Reader,Redactor,Administrator")]
     [EndpointSummary("Delete your own comment")]
     public async Task<Results<NoContent, NotFound>> DeleteOwnComment(int articleId, int commentId)
     {
-        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        var userId = User.FindFirstValue(JwtRegisteredClaimNames.Sub)!;
         var deleted = await commentService.DeleteOwnCommentAsync(commentId, userId);
 
         // Returns 404 if comment doesn't exist OR doesn't belong to this user

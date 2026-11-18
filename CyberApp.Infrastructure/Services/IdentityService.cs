@@ -292,7 +292,7 @@ public class IdentityService(
         var user = await userManager.FindByEmailAsync(email);
 
         if (user is null)
-            throw new KeyNotFoundException("User not found");
+            throw new KeyNotFoundException("Invalid username or password.");
 
         return new UserDto()
         {

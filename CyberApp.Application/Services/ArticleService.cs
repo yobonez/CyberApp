@@ -194,6 +194,7 @@ public class ArticleService(
         a.Summary,
         a.Content,
         a.Status.ToString(),
+        a.CategoryId,
         a.Category?.Name ?? "Uncategorized",
         a.AuthorId,
         a.Author?.UserName ?? "Unknown",

@@ -1,8 +1,9 @@
-using CyberApp.API;
+﻿using CyberApp.API;
 using CyberApp.API.DocumentTransformers;
 using CyberApp.API.Middleware;
 using CyberApp.ApplicationService;
 using CyberApp.ApplicationService.Interfaces;
+using CyberApp.ApplicationService.Interfaces.Service;
 using CyberApp.Infrastructure;
 using CyberApp.Domain.Entities.Identity;
 using CyberApp.Infrastructure.Hashers;
@@ -20,6 +21,11 @@ builder.Services.AddScoped<IPasswordHasher<ApplicationUser>, Argon2PasswordHashe
 builder.Services.AddDBIdentity();
 builder.Services.AddPasswordValidationOptions();
 builder.Services.AddServices();
+builder.Services.AddTurnstileConfiguration();
+builder.Services.AddHttpClient<ITurnstileService, CyberApp.ApplicationService.Services.TurnstileService>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(10);
+});
 builder.Services.AddInfrastructure();
 
 if (builder.Environment.IsDevelopment())
@@ -30,6 +36,7 @@ if (builder.Environment.IsDevelopment())
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 
 builder.Services.AddAuthenticationWithJwtBearer();
+builder.Services.AddAuthorizationWithResourceBasedAuth();
 
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi(options => options.AddOperationTransformer<AuthOperationTransformer>());
@@ -42,6 +49,8 @@ app.UseExceptionHandler();
 app.UseMiddleware<LoginAuditMiddleware>();
 
 app.UseHttpsRedirection();
+app.UseAuthentication();
+app.UseAuthorization();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();

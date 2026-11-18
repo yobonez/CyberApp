@@ -1,4 +1,4 @@
-﻿using CyberApp.ApplicationService.Interfaces.Service;
+using CyberApp.ApplicationService.Interfaces.Service;
 using CyberApp.Shared.DTO;
 using CyberApp.Shared.Requests;
 using CyberApp.ApplicationService.Mappers;
@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using System.Security.Claims;
+using System.IdentityModel.Tokens.Jwt;
 
 namespace CyberApp.API.Controllers;
 
@@ -32,7 +33,7 @@ public class ArticlesController(
         return TypedResults.Ok(articles);
     }
 
-    [HttpGet("{slug}")]
+    [HttpGet("{slug}", Name = nameof(GetBySlug))]
     [AllowAnonymous]
     [EndpointSummary("Read a single published article by slug")]
     public async Task<Results<Ok<ArticleDetailDto>, NotFound>> GetBySlug(string slug)
@@ -41,34 +42,47 @@ public class ArticlesController(
         return article is null ? TypedResults.NotFound() : TypedResults.Ok(article);
     }
 
+    [HttpGet("manage/{id:int}")]
+    [Authorize(Roles = "Redactor,Administrator")]
+    [EndpointSummary("Get an article owned by the current redactor for editing")]
+    public async Task<Results<Ok<ArticleDetailDto>, NotFound, ForbidHttpResult>> GetForManagement(int id)
+    {
+        var article = await articleService.GetByIdAsync(id);
+        if (article is null)
+            return TypedResults.NotFound();
+
+        var authResult = await authorizationService.AuthorizeAsync(User, article, "CanEditArticle");
+        return authResult.Succeeded ? TypedResults.Ok(article) : TypedResults.Forbid();
+    }
+
     // ==========================================
     // REDACTOR ENDPOINTS
     // ==========================================
 
     [HttpGet("mine")]
-    [Authorize(Roles = "Redactor,Admin")]
+    [Authorize(Roles = "Redactor,Administrator")]
     [EndpointSummary("List all articles written by the current redactor")]
     public async Task<Ok<List<ArticleSummaryDto>>> GetMyArticles()
     {
-        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        var userId = User.FindFirstValue(JwtRegisteredClaimNames.Sub)!;
         var articles = await articleService.GetMyArticlesAsync(userId);
 
         return TypedResults.Ok(articles);
     }
 
     [HttpPost]
-    [Authorize(Roles = "Redactor,Admin")]
+    [Authorize(Roles = "Redactor,Administrator")]
     [EndpointSummary("Create a new article draft")]
     public async Task<CreatedAtRoute<ArticleDetailDto>> Create([FromBody] CreateArticleRequest request)
     {
-        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+        var userId = User.FindFirstValue(JwtRegisteredClaimNames.Sub)!;
         var created = await articleService.CreateArticleAsync(request.ToDto(userId));
 
         return TypedResults.CreatedAtRoute(created, nameof(GetBySlug), new { slug = created.Slug });
     }
 
     [HttpPut("{id:int}")]
-    [Authorize(Roles = "Redactor,Admin")]
+    [Authorize(Roles = "Redactor,Administrator")]
     [EndpointSummary("Update an existing article (Owner or Admin only)")]
     public async Task<Results<Ok<ArticleDetailDto>, NotFound, ForbidHttpResult>> Update(
         int id,
@@ -90,7 +104,7 @@ public class ArticlesController(
     }
 
     [HttpDelete("{id:int}")]
-    [Authorize(Roles = "Redactor,Admin")]
+    [Authorize(Roles = "Redactor,Administrator")]
     [EndpointSummary("Delete an article (Owner or Admin only)")]
     public async Task<Results<NoContent, NotFound, ForbidHttpResult>> Delete(int id)
     {

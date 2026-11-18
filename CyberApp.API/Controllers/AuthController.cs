@@ -13,21 +13,19 @@ namespace CyberApp.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class AuthController(IUserService userService) : ControllerBase
-    //ITurnstileService turnstileService) : ControllerBase
+public class AuthController(IUserService userService, ITurnstileService turnstileService) : ControllerBase
 {
-
+    [AllowAnonymous]
     [HttpPost("register")]
     public async Task<IActionResult> Register(SignUpRequest signUpRequest)
     {
-        //var isChallengePassed = await turnstileService.VerifyTokenAsync(signUpRequest.TurnstileToken);
-        //if (!isChallengePassed)
-        //    return BadRequest("Turnstile challenge failed.");
+        var isChallengePassed = await turnstileService.VerifyTokenAsync(
+            signUpRequest.TurnstileToken, HttpContext.RequestAborted);
+        if (!isChallengePassed)
+            return BadRequest("Turnstile challenge failed.");
 
         Uri uri = new Uri(Request.GetDisplayUrl());
-
         var url = $"{uri.Scheme}://{uri.Authority}/verifyEmail";
-
 
         var createUserDto = new CreateUserDto()
         {
@@ -52,42 +50,34 @@ public class AuthController(IUserService userService) : ControllerBase
 
     [AllowAnonymous]
     [HttpPost]
-    public async Task<IActionResult> Login(
-        LoginRequest request
-    )
-
+    public async Task<IActionResult> Login(LoginRequest request)
     {
-        //var isChallengePassed = await turnstileService.VerifyTokenAsync(request.TurnstileToken);
-        //if (!isChallengePassed)
-        //    return Forbid();
+        var isChallengePassed = await turnstileService.VerifyTokenAsync(
+            request.TurnstileToken, HttpContext.RequestAborted);
+        if (!isChallengePassed)
+            return Forbid();
 
         var jwtToken = await userService.LoginAsync(request.Email, request.Password);
         return Ok(jwtToken);
     }
 
     [HttpPost("changePassword")]
+    [Authorize]
     public async Task<IActionResult> ChangePassword(ChangePasswordRequest changePasswordRequest)
     {
         var existingUserEmail = User.FindFirstValue(JwtRegisteredClaimNames.Email);
         if (existingUserEmail is null) return Unauthorized();
 
         var changePasswordDto = changePasswordRequest.ToDto(existingUserEmail);
-
         await userService.ChangePassword(changePasswordDto);
         return Ok("success");
     }
-
 
     [HttpPost("forgotPassword")]
     [AllowAnonymous]
     public async Task<IActionResult> ForgotPassword(ForgotPasswordRequest forgotPasswordRequest)
     {
-        //var isChallengePassed = await turnstileService.VerifyTokenAsync(forgotPasswordRequest.TurnstileToken);
-        //if (!isChallengePassed)
-        //    return Forbid();
-
         Uri uri = new Uri(Request.GetDisplayUrl());
-
         var url = $"{uri.Scheme}://{uri.Authority}/resetPassword";
 
         var dto = new ForgotPasswordDto()
@@ -97,7 +87,6 @@ public class AuthController(IUserService userService) : ControllerBase
         };
 
         await userService.SendForgotPasswordRequestAsync(dto);
-
         return Ok("success");
     }
 
@@ -105,10 +94,6 @@ public class AuthController(IUserService userService) : ControllerBase
     [AllowAnonymous]
     public async Task<IActionResult> SendResetPassword(ResetPasswordRequest resetPasswordRequest)
     {
-        //var isChallengePassed = await turnstileService.VerifyTokenAsync(resetPasswordRequest.TurnstileToken);
-        //if (!isChallengePassed)
-        //    return Forbid();
-
         var dto = new ResetPasswordDto()
         {
             Email = resetPasswordRequest.Email,
@@ -117,7 +102,6 @@ public class AuthController(IUserService userService) : ControllerBase
         };
 
         await userService.ResetPasswordAsync(dto);
-
         return Ok("success");
     }
 

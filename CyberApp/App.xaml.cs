@@ -1,17 +1,20 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+using CyberApp.Pages;
+using Microsoft.Extensions.DependencyInjection;
 
-namespace CyberApp
+namespace CyberApp;
+
+public partial class App : Application
 {
-    public partial class App : Application
-    {
-        public App()
-        {
-            InitializeComponent();
-        }
+    private readonly IServiceProvider _services;
 
-        protected override Window CreateWindow(IActivationState? activationState)
-        {
-            return new Window(new AppShell());
-        }
+    public App(IServiceProvider services)
+    {
+        InitializeComponent();
+        _services = services;
+    }
+
+    protected override Window CreateWindow(IActivationState? activationState)
+    {
+        return new Window(new NavigationPage(_services.GetRequiredService<LoginPage>()));
     }
 }

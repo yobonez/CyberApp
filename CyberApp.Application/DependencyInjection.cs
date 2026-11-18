@@ -19,10 +19,10 @@ public static class DependencyInjection
 
     public static IServiceCollection AddTurnstileConfiguration(this IServiceCollection services)
     {
-        //services.AddOptions<TurnstileOptions>()
-        //    .BindConfiguration(TurnstileOptions.Turnstile)
-        //    .ValidateDataAnnotations()
-        //    .ValidateOnStart();
+        services.AddOptions<TurnstileOptions>()
+            .BindConfiguration(TurnstileOptions.Turnstile)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
 
         return services;
     }
@@ -40,7 +40,6 @@ public static class DependencyInjection
         services.AddScoped<ICommentService, CommentService>();
 
         return services;
-        //services.AddScoped<ITurnstileService, TurnstileService>();
     }
 
 }

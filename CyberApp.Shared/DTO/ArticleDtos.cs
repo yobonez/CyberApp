@@ -33,6 +33,7 @@ public record ArticleDetailDto(
     string? Summary,
     string Content,
     string Status,
+    int CategoryId,
     string CategoryName,
     string AuthorId,
     string AuthorName,

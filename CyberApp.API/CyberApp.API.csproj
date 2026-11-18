@@ -40,4 +40,8 @@
 		<TrimmerRootAssembly Include="Microsoft.AspNetCore.Mvc.Core" />
 	</ItemGroup>
   
+  <ItemGroup>
+    <EmbeddedResource Include="Static\turnstile.html" />
+  </ItemGroup>
+
 </Project>

@@ -2,13 +2,13 @@
 
 namespace CyberApp.ApplicationService.Options;
 
-// TODO
-public class TurnstileOptions
+public sealed class TurnstileOptions
 {
     public const string Turnstile = "Turnstile";
 
-    [Required]
+    [Required, MinLength(1)]
     public required string SiteKey { get; set; }
-    [Required]
+
+    [Required, MinLength(1)]
     public required string SecretKey { get; set; }
 }
