@@ -4,6 +4,7 @@ using CyberApp.ApplicationService.Mappers;
 using CyberApp.Shared.Requests;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.Extensions;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
@@ -118,5 +119,22 @@ public class AuthController(IUserService userService) : ControllerBase
         await userService.ResetPasswordAsync(dto);
 
         return Ok("success");
+    }
+
+    [HttpPost("logout")]
+    [Authorize]
+    [EndpointSummary("Revoke the current JWT session")]
+    public NoContent Logout([FromServices] ITokenRevocationService revocationService)
+    {
+        var sid = User.FindFirst(JwtRegisteredClaimNames.Sid)?.Value;
+        var expClaim = User.FindFirst(JwtRegisteredClaimNames.Exp)?.Value;
+
+        if (!string.IsNullOrEmpty(sid) && long.TryParse(expClaim, out var expUnix))
+        {
+            var expiresAtUtc = DateTimeOffset.FromUnixTimeSeconds(expUnix).UtcDateTime;
+            revocationService.RevokeSession(sid, expiresAtUtc);
+        }
+
+        return TypedResults.NoContent();
     }
 }

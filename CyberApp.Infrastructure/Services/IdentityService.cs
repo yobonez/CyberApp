@@ -196,6 +196,7 @@ public class IdentityService(
         [
             new Claim(JwtRegisteredClaimNames.Sub, user.Id),
             new Claim(JwtRegisteredClaimNames.Email, user.Email!),
+            new Claim(JwtRegisteredClaimNames.Sid, Guid.NewGuid().ToString("N")),
             new Claim("username", user.UserName!),
             ..roles.Select(role => new Claim(ClaimTypes.Role, role))
         ];

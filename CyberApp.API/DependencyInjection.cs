@@ -1,4 +1,5 @@
 ﻿using CyberApp.API.ResourceAuthorization;
+using CyberApp.ApplicationService.Interfaces.Service;
 using CyberApp.ApplicationService.Options;
 using CyberApp.Domain.Entities.Identity;
 using CyberApp.Infrastructure.Persistence;
@@ -8,6 +9,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
+using System.IdentityModel.Tokens.Jwt;
 using System.Text;
 
 namespace CyberApp.API;
@@ -88,6 +90,23 @@ public static class DependencyInjection
                     RoleClaimType = "role",
                     IssuerSigningKey =
                         new SymmetricSecurityKey(secretKey)
+                };
+                options.Events = new JwtBearerEvents()
+                {
+                    OnTokenValidated = ctx =>
+                    {
+                        var revocationService = ctx.HttpContext.RequestServices
+                            .GetRequiredService<ITokenRevocationService>();
+
+                        var sid = ctx.Principal?.FindFirst(JwtRegisteredClaimNames.Sid)?.Value.ToString();
+
+                        if (string.IsNullOrEmpty(sid) || revocationService.IsSessionRevoked(sid))
+                        {
+                            ctx.Fail("Session has been revoked.");
+                        }
+
+                        return Task.CompletedTask;
+                    }
                 };
             });
 
