@@ -111,7 +111,7 @@ public sealed class ArticleDetailPage : ContentPage
     {
         if (!_authentication.IsAuthenticated)
         {
-            await DisplayAlert("Sign in required", "Sign in to post a comment.", "OK");
+            await DisplayAlertAsync("Sign in required", "Sign in to post a comment.", "OK");
             return;
         }
         if (string.IsNullOrWhiteSpace(_comment.Text) || _comment.BindingContext is not int articleId)
@@ -125,7 +125,7 @@ public sealed class ArticleDetailPage : ContentPage
         }
         catch (Exception exception)
         {
-            await DisplayAlert("Could not post comment", exception.Message, "OK");
+            await DisplayAlertAsync("Could not post comment", exception.Message, "OK");
         }
     }
 }

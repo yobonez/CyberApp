@@ -11,6 +11,9 @@ namespace CyberApp.APIClient;
 /// </summary>
 public abstract class BaseClient(HttpClient httpClient, ITokenStore tokenStore)
 {
+    public delegate void TriggerLogout();
+    public event TriggerLogout? OnSessionExpired;
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     protected HttpClient HttpClient { get; } = httpClient;
@@ -119,9 +122,13 @@ public abstract class BaseClient(HttpClient httpClient, ITokenStore tokenStore)
         if (response.IsSuccessStatusCode)
             return response;
 
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+            OnSessionExpired?.Invoke();
+
         var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
         var message = ExtractErrorMessage(responseBody);
         var exception = new ApiException(response.StatusCode, message, responseBody);
+
         response.Dispose();
         throw exception;
     }

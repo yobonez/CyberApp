@@ -136,7 +136,7 @@ public sealed class ArticleEditorPage : ContentPage
 
             _status.TextColor = UiTheme.Primary;
             _status.Text = "Article saved.";
-            await DisplayAlert("Saved", "Your article was saved.", "OK");
+            await DisplayAlertAsync("Saved", "Your article was saved.", "OK");
             await Shell.Current.GoToAsync("..");
         }
         catch (Exception exception)
