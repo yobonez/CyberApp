@@ -45,6 +45,7 @@ public static class MauiProgram
         AddApiClient<CommentsControllerClient>(builder.Services);
         AddApiClient<AdminControllerClient>(builder.Services);
         AddApiClient<StaticControllerClient>(builder.Services);
+        AddApiClient<CategoriesControllerClient>(builder.Services);
 
         builder.Services.AddSingleton<IAuthenticationService, AuthenticationService>();
         builder.Services.AddTransient<TurnstileChallengeView>();
@@ -59,6 +60,11 @@ public static class MauiProgram
         builder.Services.AddTransient<MyArticlesPage>();
         builder.Services.AddTransient<ArticleEditorPage>();
         builder.Services.AddTransient<AdminPage>();
+        builder.Services.AddTransient<AdminSecurityPage>();
+        builder.Services.AddTransient<AdminLogsPage>();
+        builder.Services.AddTransient<TwoFactorPage>();
+        builder.Services.AddTransient<TwoFactorSetupPage>();
+        builder.Services.AddTransient<ChangePasswordPage>();
         builder.Services.AddTransient<SettingsPage>();
         builder.Services.AddTransient<AppShell>();
 

@@ -21,10 +21,17 @@ public sealed partial class AppShell : Shell
             AddTab(tabs, services, "My articles", "my-articles", typeof(MyArticlesPage));
 
         if (authentication.HasRole("Administrator"))
-            AddTab(tabs, services, "Admin", "admin", typeof(AdminPage));
+        {
+            AddTab(tabs, services, "Users", "admin-users", typeof(AdminPage));
+            AddTab(tabs, services, "Security", "admin-security", typeof(AdminSecurityPage));
+            AddTab(tabs, services, "Logs", "admin-logs", typeof(AdminLogsPage));
+        }
 
         AddTab(tabs, services, "Settings", "settings", typeof(SettingsPage));
         Items.Add(tabs);
+
+        // Moving around the app counts as activity for the inactivity timer.
+        Navigated += (_, _) => authentication.NotifyActivity();
 
         if (!_routesRegistered)
         {
