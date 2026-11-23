@@ -42,6 +42,7 @@
   
   <ItemGroup>
     <EmbeddedResource Include="Static\turnstile.html" />
+    <EmbeddedResource Include="Resources\bad-passwords.txt" />
   </ItemGroup>
 
 </Project>

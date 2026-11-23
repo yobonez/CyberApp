@@ -1,59 +1,43 @@
 ﻿using System.Net;
+using CyberApp.Shared.Errors;
 
 namespace CyberApp.ApplicationService.Exceptions
 {
-    public class AlreadyExistsException : AppException
-    {
-        public AlreadyExistsException(string message) : base(message)
-        {
-        }
-    }
-    public class BadRequestException : AppException
-    {
-        public BadRequestException(string message) : base(message)
-        {
-        }
-    }
+    public class AlreadyExistsException(string message, string errorCode = ErrorCodes.Conflict)
+        : AppException(message, HttpStatusCode.Conflict, errorCode);
 
-    public class ForbiddenException : AppException
-    {
-        public ForbiddenException(string message) : base(message)
-        {
-        }
-    }
+    public class BadRequestException(string message, string errorCode = ErrorCodes.BadRequest)
+        : AppException(message, HttpStatusCode.BadRequest, errorCode);
 
-    public class NotFoundException : AppException
-    {
-        public NotFoundException(string message) : base(message)
-        {
-        }
-    }
+    public class ForbiddenException(string message, string errorCode = ErrorCodes.Forbidden)
+        : AppException(message, HttpStatusCode.Forbidden, errorCode);
 
+    public class NotFoundException(string message, string errorCode = ErrorCodes.NotFound)
+        : AppException(message, HttpStatusCode.NotFound, errorCode);
+
+    public class UnauthorizedException(string message, string errorCode = ErrorCodes.Unauthenticated)
+        : AppException(message, HttpStatusCode.Unauthorized, errorCode);
+
+    public class UnprocessableEntityException(string message, string errorCode = ErrorCodes.Validation)
+        : AppException(message, HttpStatusCode.UnprocessableEntity, errorCode);
+
+    public class WrongArgumentException(string message, string errorCode = ErrorCodes.BadRequest)
+        : AppException(message, HttpStatusCode.BadRequest, errorCode);
+
+    /// <summary>Operation refused by a business rule (e.g. deleting the last administrator).</summary>
+    public class OperationNotAllowedException(string message)
+        : AppException(message, HttpStatusCode.Conflict, ErrorCodes.OperationNotAllowed);
+
+    /// <summary>Too many attempts: account lockout or per-IP limit. Carries the remaining wait.</summary>
     public class TooManyRequestsException : AppException
     {
-        public TooManyRequestsException(string message) : base(message)
-        {
-        }
-    }
+        public TimeSpan RetryAfter { get; }
 
-    public class UnauthorizedException : AppException
-    {
-        public UnauthorizedException(string message) : base(message)
+        public TooManyRequestsException(string message, TimeSpan retryAfter, string errorCode = ErrorCodes.TooManyRequests)
+            : base(message, HttpStatusCode.TooManyRequests, errorCode)
         {
-        }
-    }
-
-    public class UnprocessableEntityException : AppException
-    {
-        public UnprocessableEntityException(string message) : base(message)
-        {
-        }
-    }
-
-    public class WrongArgumentException : AppException
-    {
-        public WrongArgumentException(string message) : base(message)
-        {
+            RetryAfter = retryAfter;
+            Extensions["retryAfterSeconds"] = (int)Math.Ceiling(Math.Max(0, retryAfter.TotalSeconds));
         }
     }
 
@@ -61,19 +45,16 @@ namespace CyberApp.ApplicationService.Exceptions
     {
         public IDictionary<string, string[]> Errors { get; }
 
-        public ValidationException(IDictionary<string, string[]> errors)
-            : base("One or more validation errors occurred.", HttpStatusCode.BadRequest)
+        public ValidationException(IDictionary<string, string[]> errors, string errorCode = ErrorCodes.Validation)
+            : base("One or more validation errors occurred.", HttpStatusCode.BadRequest, errorCode)
         {
             Errors = errors;
+            Extensions["errors"] = errors;
         }
 
-        public ValidationException(string field, string error)
-            : base("One or more validation errors occurred.", HttpStatusCode.BadRequest)
+        public ValidationException(string field, string error, string errorCode = ErrorCodes.Validation)
+            : this(new Dictionary<string, string[]> { { field, [error] } }, errorCode)
         {
-            Errors = new Dictionary<string, string[]>
-        {
-            { field, [error] }
-        };
         }
     }
 }

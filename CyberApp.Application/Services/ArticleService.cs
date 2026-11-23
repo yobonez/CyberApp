@@ -1,4 +1,4 @@
-﻿using CyberApp.ApplicationService.Helpers;
+using CyberApp.ApplicationService.Helpers;
 using CyberApp.ApplicationService.Interfaces.Repository;
 using CyberApp.ApplicationService.Interfaces.Service;
 using CyberApp.Domain.Entities;
@@ -9,7 +9,8 @@ namespace CyberApp.ApplicationService.Services;
 public class ArticleService(
     IArticleRepository articleRepository,
     ITagRepository tagRepository,
-    IUnitOfWork unitOfWork) : IArticleService
+    IUnitOfWork unitOfWork,
+    IHoneytokenService honeytokens) : IArticleService
 {
     // ==========================================
     // READER USE CASES
@@ -31,7 +32,14 @@ public class ArticleService(
     public async Task<ArticleDetailDto?> GetBySlugAsync(string slug)
     {
         var article = await articleRepository.GetPublishedBySlugWithDetailsAsync(slug);
-        return article is null ? null : MapToDetailDto(article);
+        if (article is null)
+            return null;
+
+        // The trap article is served on purpose (bait), but opening it is an incident.
+        if (article.IsHoneytoken)
+            await honeytokens.OnArticleAccessedAsync(article);
+
+        return MapToDetailDto(article);
     }
 
     // ==========================================
@@ -41,7 +49,13 @@ public class ArticleService(
     public async Task<ArticleDetailDto?> GetByIdAsync(int id)
     {
         var article = await articleRepository.GetByIdWithDetailsAsync(id);
-        return article is null ? null : MapToDetailDto(article);
+        if (article is null)
+            return null;
+
+        if (article.IsHoneytoken)
+            await honeytokens.OnArticleAccessedAsync(article);
+
+        return MapToDetailDto(article);
     }
 
     public async Task<List<ArticleSummaryDto>> GetMyArticlesAsync(string authorId)

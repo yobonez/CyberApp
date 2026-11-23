@@ -1,4 +1,4 @@
-﻿using CyberApp.ApplicationService.Interfaces.Repository;
+using CyberApp.ApplicationService.Interfaces.Repository;
 using CyberApp.Domain.Entities;
 using CyberApp.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -18,7 +18,7 @@ internal class ArticleRepository(ApplicationDbContext dbContext)
             .AsNoTracking()
             .Include(a => a.Category)
             .Include(a => a.Author)
-            .Where(a => a.Status == ArticleStatus.Published);
+            .Where(a => a.Status == ArticleStatus.Published && !a.IsHoneytoken);
 
         if (!string.IsNullOrWhiteSpace(categorySlug))
             query = query.Where(a => a.Category.Slug == categorySlug);
@@ -59,7 +59,7 @@ internal class ArticleRepository(ApplicationDbContext dbContext)
             .AsNoTracking()
             .Include(a => a.Category)
             .Include(a => a.Author)
-            .Where(a => a.AuthorId == authorId)
+            .Where(a => a.AuthorId == authorId && !a.IsHoneytoken)
             .OrderByDescending(a => a.UpdatedAt)
             .ToListAsync();
     }

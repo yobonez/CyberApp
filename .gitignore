@@ -118,3 +118,8 @@ StyleCopReport.xml
 *.tlh
 *.tmp
 *.tmp_proj
+
+# CyberApp security audit log (CSV) and exports
+logs*.csv
+audit-export-*.csv
+**/logs.csv

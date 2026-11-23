@@ -5,5 +5,6 @@
   <Project Path="CyberApp.Domain/CyberApp.Domain.csproj" Id="1b0bba5e-79a6-4721-a487-f08bc15551b7" />
   <Project Path="CyberApp.Infrastructure/CyberApp.Infrastructure.csproj" Id="138b25fe-cabe-451f-98c3-53714c6cc4db" />
   <Project Path="CyberApp.Shared/CyberApp.Shared.csproj" Id="d0fcb0ee-d6b3-41ab-b1b3-bb9918db5b07" />
+  <Project Path="CyberApp.Tests/CyberApp.Tests.csproj" />
   <Project Path="CyberApp/CyberApp.csproj" />
 </Solution>

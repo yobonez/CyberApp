@@ -18,6 +18,9 @@ public class Article
     public string Content { get; set; } = string.Empty;
     public ArticleStatus Status { get; set; } = ArticleStatus.Draft;
 
+    /// <summary>Honeytoken article: hidden from every listing; reading it is an incident.</summary>
+    public bool IsHoneytoken { get; set; }
+
     public int CategoryId { get; set; }
     public Category Category { get; set; } = null!;
 

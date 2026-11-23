@@ -1,323 +1,310 @@
-﻿using CyberApp.Domain.Entities.Identity;
-using Microsoft.AspNetCore.Identity;
-//using Microsoft.AspNetCore.Identity.UI.Services;
-using Microsoft.AspNetCore.WebUtilities;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
-using Microsoft.IdentityModel.Tokens;
-using System.IdentityModel.Tokens.Jwt;
-using System.Security.Claims;
-using System.Text;
-using CyberApp.Shared.DTO;
-using CyberApp.ApplicationService.Exceptions;
-//using CyberApp.ApplicationService.Interfaces.Services;
-//using CyberApp.Infrastructure.Identity.Models;
-//using CyberApp.Infrastructure.Identity.Options;
-using CyberApp.Infrastructure.Persistence;
-using CyberApp.ApplicationService.Options;
-using CyberApp.ApplicationService.Interfaces.Service;
 using CyberApp.ApplicationService.DTO;
+using CyberApp.ApplicationService.Interfaces.Service;
+using CyberApp.ApplicationService.Models;
+using CyberApp.Domain.Entities;
+using CyberApp.Domain.Entities.Identity;
+using CyberApp.Infrastructure.Hashers;
+using CyberApp.Infrastructure.Persistence;
+using CyberApp.Shared.Claims;
+using CyberApp.Shared.DTO;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
 
 namespace CyberApp.Infrastructure.Identity.Services;
 
+/// <summary>
+/// ASP.NET Core Identity wrapper. Password hashing (Argon2id + per-password salt), role handling,
+/// reset/confirmation tokens and TOTP all come from Identity and the registered hasher - nothing
+/// cryptographic is implemented by hand here.
+/// </summary>
 public class IdentityService(
     UserManager<ApplicationUser> userManager,
     ApplicationDbContext dbContext,
-    IOptions<JwtOptions> jwtOptions,
-    IEmailService emailService
-    ) : IIdentityService
+    IMemoryCache cache) : IIdentityService
 {
-    public async Task<bool> UserExistByIdAsync(string id)
-    {
-        var user = await userManager.FindByIdAsync(id);
-        return user is not null;
-    }
-    public async Task<bool> UserExistByNameAsync(string username)
-    {
-        var user = await userManager.FindByNameAsync(username);
-        return user is not null;
-    }
+    private const string Issuer = "CyberApp";
 
-    public async Task<bool> UserExistByEmailAsync(string email)
-    {
-        var user = await userManager.FindByEmailAsync(email);
-        return user is not null;
-    }
+    private static readonly ApplicationUser DummyUser = new();
+    private static readonly Argon2PasswordHasher<ApplicationUser> DummyHasher = new();
+    private static readonly Lazy<string> DummyHash = new(() =>
+        DummyHasher.HashPassword(DummyUser, "constant-time-placeholder-password"));
 
-    public async Task SendForgotPasswordRequestAsync(ForgotPasswordDto forgotPasswordDto)
-    {
-        var user = await userManager.FindByEmailAsync(forgotPasswordDto.Email);
+    // ------------------------------------------------------------------ lookup
 
-        if (user is not null)
-        {
-            var token = await userManager.GeneratePasswordResetTokenAsync(user);
+    public async Task<bool> UserExistByIdAsync(string id) => await userManager.FindByIdAsync(id) is not null;
+    public async Task<bool> UserExistByNameAsync(string username) => await userManager.FindByNameAsync(username) is not null;
+    public async Task<bool> UserExistByEmailAsync(string email) => await userManager.FindByEmailAsync(email) is not null;
 
-            var queryParams = new Dictionary<string, string?>
-            {
-                { "resetToken", token },
-                { "email", forgotPasswordDto.Email }
-            };
-            var callback = QueryHelpers.AddQueryString(forgotPasswordDto.CallbackUrl, queryParams);
+    public Task<ApplicationUser?> FindByEmailAsync(string email) => userManager.FindByEmailAsync(email);
+    public Task<ApplicationUser?> FindByIdAsync(string id) => userManager.FindByIdAsync(id);
+    public Task<ApplicationUser?> FindByNameAsync(string userName) => userManager.FindByNameAsync(userName);
 
-            emailService.SendEmail(user.Email, "CyberAppUI - Password reset has been requested",
-                $"""
-					 <h1>CyberAppUI</h1>
-					 <p>Here's your password reset link: <a href='{callback}'>click here</a>'.</p>
-					 <p>If you didn't request this, please ignore this email.</p>
-					 """); 
-        }
-    }
-
-    public async Task<string> ResetPasswordAsync(ResetPasswordDto resetPasswordDto)
-    {
-        var user = await userManager.FindByEmailAsync(resetPasswordDto.Email);
-        var result = "";
-
-        if (user is not null)
-            result = (await userManager.ResetPasswordAsync(user, resetPasswordDto.ResetCode, resetPasswordDto.NewPassword))
-                .ToString();
-
-        return result;
-    }
-
-    public async Task<string> VerifyEmailAsync(string email, string token)
-    {
-        var user = await userManager.FindByEmailAsync(email);
-        var result = "";
-
-        if (user is not null)
-            result = (await userManager.ConfirmEmailAsync(user, token))
-                .ToString();
-
-        return result;
-    }
-
-    public async Task<string> CreateUserAsync(CreateUserDto createUserDto, string password, bool byAdmin = false)
-    {
-        var user = new ApplicationUser
-        {
-            UserName = createUserDto.UserName,
-            Email = createUserDto.Email,
-            EmailConfirmed = byAdmin,
-            MustChangePassword = byAdmin,
-            TemporaryPasswordExpiresAt = byAdmin ? DateTimeOffset.UtcNow.AddHours(24) : null
-        };
-
-        if (byAdmin)
-        {
-            var createResult = await userManager.CreateAsync(user); // manual creation to bypass rules
-            if (!createResult.Succeeded)
-                throw new BadRequestException(createResult.Errors.ToString());
-
-            user.PasswordHash = userManager.PasswordHasher.HashPassword(user, password);
-            await userManager.UpdateAsync(user);
-
-            createUserDto.TemporaryPassword = password;
-            await SendTemporaryPassword(createUserDto);
-
-            return createResult.ToString();
-        }
-
-        var result = await userManager.CreateAsync(user, password);
-
-        if (result.Succeeded)
-            await SendEmailVerificationCode(createUserDto);
-
-        return result.ToString();
-    }
-
-    private async Task SendEmailVerificationCode(CreateUserDto userDto)
-    {
-        var user = await userManager.FindByEmailAsync(userDto.Email);
-
-        var token = await userManager.GenerateEmailConfirmationTokenAsync(user!);
-
-        var queryParams = new Dictionary<string, string?>
-        {
-            { "verifyToken", token },
-            { "email", user!.Email }
-        };
-        var callback = QueryHelpers.AddQueryString(userDto.CallbackUrl, queryParams);
-
-        emailService.SendEmail(user.Email, "CyberApp - Email verification",
-            $"""
-     <h1>CyberApp</h1>
-     <p>Here's your verification link: <a href='{callback}'>click here</a>'.</p>
-     <p>If you didn't request this, please ignore this email.</p>
-     """);
-    }
-
-    private async Task SendTemporaryPassword(CreateUserDto userDto)
-    {
-        var user = await userManager.FindByEmailAsync(userDto.Email);
-
-        emailService.SendEmail(user.Email, "CyberApp - Registration by an Administrator",
-            $"""
-     <h1>CyberApp</h1>
-     <p>Here's your temporary password: <u>{userDto.TemporaryPassword}</u>.</p>
-     <p>After you log-in, you must change your password in 12h span, otherwise you'll need to reset your password.</p>
-     <p>If you didn't request this, please ignore this email.</p>
-     """);
-    }
-    
-
-    public async Task AddUserToRoleAsync(string username, string role)
-    {
-        var user = await userManager.FindByNameAsync(username);
-        if (user is null)
-            throw new KeyNotFoundException("User not found");
-
-        await userManager.AddToRoleAsync(user, role);
-    }
-
-    public async Task<string> LoginAsync(string email, string password)
-    {
-        var user = await userManager.FindByEmailAsync(email);
-
-        if (user is null || !await userManager.CheckPasswordAsync(user, password))
-            return "fail";
-
-        if (user.MustChangePassword && user.TemporaryPasswordExpiresAt is not null)
-        {
-            if (DateTime.UtcNow > user.TemporaryPasswordExpiresAt)
-                return "tempExpired";
-            else
-                user.TemporaryPasswordExpiresAt = DateTimeOffset.MinValue; //onetime
-        }
-
-        var roles = await userManager.GetRolesAsync(user);
-
-        var signingKey = new SymmetricSecurityKey(
-            Encoding.UTF8.GetBytes(jwtOptions.Value.SecretKey!));
-
-        var credentials = new SigningCredentials(signingKey, SecurityAlgorithms.HmacSha256);
-
-        List<Claim> claims =
-        [
-            new Claim(JwtRegisteredClaimNames.Sub, user.Id),
-            new Claim(JwtRegisteredClaimNames.Email, user.Email!),
-            new Claim(JwtRegisteredClaimNames.Sid, Guid.NewGuid().ToString("N")),
-            new Claim("username", user.UserName!),
-            ..roles.Select(role => new Claim(ClaimTypes.Role, role))
-        ];
-
-        var tokenDescriptor = new SecurityTokenDescriptor
-        {
-            Subject = new ClaimsIdentity(claims),
-            Expires = DateTime.Now.AddMinutes(jwtOptions.Value.ExpirationInMinutes),
-            SigningCredentials = credentials,
-            Issuer = jwtOptions.Value.Issuer,
-            Audience = jwtOptions.Value.Audience
-        };
-
-        var tokenHandler = new JwtSecurityTokenHandler();
-        var accessToken = tokenHandler.CreateToken(tokenDescriptor);
-
-        var tokenString = tokenHandler.WriteToken(accessToken);
-        return tokenString;
-    }
-
-    public async Task ChangeUserPassword(string email, string oldPassword, string newPassword)
-    {
-        var user = await userManager.FindByEmailAsync(email)
-                ?? throw new KeyNotFoundException("User not found.");
-
-        var result = await userManager.ChangePasswordAsync(user, oldPassword, newPassword);
-
-        user.MustChangePassword = false;
-        user.TemporaryPasswordExpiresAt = DateTimeOffset.MinValue;
-
-        await userManager.UpdateAsync(user);
-
-        if (!result.Succeeded)
-        {
-            var errorMessages = string.Join("; ", result.Errors.Select(e => e.Description));
-            throw new InvalidOperationException($"Failed to change password: {errorMessages}");
-        }
-    }
-
-    //public async Task<OwnerDto> GetOwnerById(string id)
-    //{
-    //    var owner = await userManager.FindByIdAsync(id);
-
-    //    if (owner is null)
-    //        throw new NotFoundException($"User with id:{id} not found.");
-
-    //    return new OwnerDto
-    //    {
-    //        Id = owner.Id,
-    //        Username = $"{owner.Username}",
-    //        Email = owner.Email
-    //    };
-    //}
-
-    //public async Task<IEnumerable<UserDto>> GetAllUsers()
-    //{
-    //    return await userManager.Users
-    //            .Join(dbContext.UserRoles,
-    //                user => user.Id,
-    //                userRole => userRole.UserId,
-    //                (user, userRole) => new { user, userRole })
-    //            .Join(dbContext.Roles,
-    //                ur => ur.userRole.RoleId,
-    //                role => role.Id,
-    //                (ur, role) => new { ur.user, role })
-    //            .Select(u => new UserDto
-    //            {
-    //                Id = u.user.Id,
-    //                Username = u.user.UserName,
-    //                Email = u.user.Email,
-    //            })
-    //            .ToListAsync();
-    //}
-
-    public async Task<string> GetUserRole(string id)
-    {
-        var user = await userManager.Users
-                .Join(dbContext.UserRoles,
-                    user => user.Id,
-                    userRole => userRole.UserId,
-                    (user, userRole) => new { user, userRole })
-                .Join(dbContext.Roles,
-                    ur => ur.userRole.RoleId,
-                    role => role.Id,
-                    (ur, role) => new { ur.user, role })
-                .FirstOrDefaultAsync(u => u.user.Id == id);
-
-        return user.role.Name;
-    }
-
-    public async Task<UserDto?> GetUserByEmail(string email)
-    {
-        var user = await userManager.FindByEmailAsync(email);
-
-        if (user is null)
-            throw new KeyNotFoundException("Invalid username or password.");
-
-        return new UserDto()
-        {
-            Id = user.Id,
-            Email = user.Email,
-            Username = user.UserName,
-            LoginExpiration = user.TemporaryPasswordExpiresAt
-        };
-    }
+    public Task<IList<string>> GetRolesAsync(ApplicationUser user) => userManager.GetRolesAsync(user);
 
     public async Task<List<UserDto>> GetAllRoleUsersAsync(string roleName)
     {
-        var resultUsers = new List<UserDto>();
-        var identityUsers = await userManager.GetUsersInRoleAsync(roleName);
+        var users = await userManager.GetUsersInRoleAsync(roleName);
+        return users
+            .Where(u => !u.IsHoneypot)
+            .Select(u => new UserDto { Id = u.Id, Email = u.Email, Username = u.UserName })
+            .ToList();
+    }
 
-        foreach (var identityUser in identityUsers)
+    // ------------------------------------------------------------------ passwords
+
+    public Task<bool> CheckPasswordAsync(ApplicationUser user, string password) =>
+        userManager.CheckPasswordAsync(user, password);
+
+    public void BurnPasswordCheck(string password) =>
+        DummyHasher.VerifyHashedPassword(DummyUser, DummyHash.Value, password);
+
+    public async Task<IdentityOutcome> CreateUserAsync(
+        CreateUserDto dto, string password, string role, bool byAdmin, DateTimeOffset? temporaryPasswordExpiresAt)
+    {
+        var user = new ApplicationUser
         {
-            resultUsers.Add(new UserDto()
+            UserName = dto.UserName,
+            Email = dto.Email,
+            EmailConfirmed = byAdmin,
+            MustChangePassword = byAdmin,
+            TemporaryPasswordExpiresAt = byAdmin ? temporaryPasswordExpiresAt : null,
+            PasswordChangedAt = DateTimeOffset.UtcNow
+        };
+
+        IdentityResult result;
+        if (byAdmin)
+        {
+            // The one-time password is generated by us in a fixed format, so it intentionally bypasses
+            // the user password policy (length / sequences / blocklist / history).
+            result = await userManager.CreateAsync(user);
+            if (result.Succeeded)
             {
-                Id = identityUser.Id,
-                Email = identityUser.Email,
-                Username = identityUser.UserName
-            });
+                user.PasswordHash = userManager.PasswordHasher.HashPassword(user, password);
+                result = await userManager.UpdateAsync(user);
+            }
+        }
+        else
+        {
+            result = await userManager.CreateAsync(user, password);
         }
 
-        return resultUsers;
+        if (!result.Succeeded)
+            return Map(result);
+
+        var roleResult = await userManager.AddToRoleAsync(user, role);
+        if (!roleResult.Succeeded)
+        {
+            await userManager.DeleteAsync(user);
+            return Map(roleResult);
+        }
+
+        if (!byAdmin)
+            await AddHistoryEntryAsync(user);
+
+        return IdentityOutcome.Success;
+    }
+
+    public async Task<IdentityOutcome> CreateHoneypotUserAsync(string userName, string email, string password)
+    {
+        var user = new ApplicationUser
+        {
+            UserName = userName,
+            Email = email,
+            EmailConfirmed = true,
+            IsHoneypot = true,
+            PasswordChangedAt = DateTimeOffset.UtcNow
+        };
+
+        var result = await userManager.CreateAsync(user);
+        if (!result.Succeeded)
+            return Map(result);
+
+        user.PasswordHash = userManager.PasswordHasher.HashPassword(user, password);
+        return Map(await userManager.UpdateAsync(user));
+    }
+
+    public async Task SaveAsync(ApplicationUser user)
+    {
+        var result = await userManager.UpdateAsync(user);
+        if (!result.Succeeded)
+            throw new InvalidOperationException("Saving the user failed: " + string.Join("; ", result.Errors.Select(e => e.Code)));
+    }
+
+    public async Task<IdentityOutcome> ChangePasswordAsync(ApplicationUser user, string oldPassword, string newPassword) =>
+        Map(await userManager.ChangePasswordAsync(user, oldPassword, newPassword));
+
+    public async Task<IdentityOutcome> ResetPasswordAsync(ApplicationUser user, string token, string newPassword) =>
+        Map(await userManager.ResetPasswordAsync(user, token, newPassword));
+
+    public Task<string> GeneratePasswordResetTokenAsync(ApplicationUser user) =>
+        userManager.GeneratePasswordResetTokenAsync(user);
+
+    public Task<string> GenerateEmailConfirmationTokenAsync(ApplicationUser user) =>
+        userManager.GenerateEmailConfirmationTokenAsync(user);
+
+    public async Task<IdentityOutcome> ConfirmEmailAsync(ApplicationUser user, string token) =>
+        Map(await userManager.ConfirmEmailAsync(user, token));
+
+    public async Task SetTemporaryPasswordAsync(ApplicationUser user, string password, DateTimeOffset expiresAt)
+    {
+        user.PasswordHash = userManager.PasswordHasher.HashPassword(user, password);
+        user.MustChangePassword = true;
+        user.TemporaryPasswordExpiresAt = expiresAt;
+        user.TemporaryPasswordUsedAt = null;
+
+        // Also invalidates any outstanding reset / confirmation tokens.
+        var result = await userManager.UpdateSecurityStampAsync(user);
+        if (!result.Succeeded)
+            throw new InvalidOperationException("Could not store the one-time password.");
+    }
+
+    public async Task RecordPasswordAsync(ApplicationUser user)
+    {
+        user.PasswordChangedAt = DateTimeOffset.UtcNow;
+        await SaveAsync(user);
+        await AddHistoryEntryAsync(user);
+    }
+
+    private async Task AddHistoryEntryAsync(ApplicationUser user)
+    {
+        if (string.IsNullOrEmpty(user.PasswordHash))
+            return;
+
+        dbContext.PasswordHistory.Add(new PasswordHistoryEntry
+        {
+            UserId = user.Id,
+            PasswordHash = user.PasswordHash,
+            CreatedAt = DateTime.UtcNow
+        });
+        await dbContext.SaveChangesAsync();
+    }
+
+    // ------------------------------------------------------------------ administration
+
+    public async Task<List<(ApplicationUser User, string Role)>> ListUsersAsync(string? search)
+    {
+        var query = userManager.Users.AsNoTracking().Where(u => !u.IsHoneypot);
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(u => u.UserName!.Contains(term) || u.Email!.Contains(term));
+        }
+
+        var users = await query.OrderBy(u => u.UserName).Take(500).ToListAsync();
+        var ids = users.Select(u => u.Id).ToList();
+
+        var roles = await (from ur in dbContext.UserRoles
+                           join r in dbContext.Roles on ur.RoleId equals r.Id
+                           where ids.Contains(ur.UserId)
+                           select new { ur.UserId, r.Name }).ToListAsync();
+        var roleByUser = roles.GroupBy(r => r.UserId).ToDictionary(g => g.Key, g => g.First().Name ?? "");
+
+        return users.Select(u => (u, roleByUser.GetValueOrDefault(u.Id, ""))).ToList();
+    }
+
+    public async Task<IdentityOutcome> UpdateUserAsync(ApplicationUser user, string userName, string email)
+    {
+        var oldName = user.UserName;
+        var oldEmail = user.Email;
+        var oldConfirmed = user.EmailConfirmed;
+
+        user.UserName = userName;
+        user.Email = email;
+        user.EmailConfirmed = true; // an administrator vouches for the address
+
+        var result = await userManager.UpdateAsync(user);
+        if (!result.Succeeded)
+        {
+            user.UserName = oldName;
+            user.Email = oldEmail;
+            user.EmailConfirmed = oldConfirmed;
+        }
+
+        return Map(result);
+    }
+
+    public async Task<IdentityOutcome> SetRoleAsync(ApplicationUser user, string role)
+    {
+        var current = await userManager.GetRolesAsync(user);
+        if (current.Count > 0)
+        {
+            var removed = await userManager.RemoveFromRolesAsync(user, current);
+            if (!removed.Succeeded)
+                return Map(removed);
+        }
+
+        return Map(await userManager.AddToRoleAsync(user, role));
+    }
+
+    public async Task<IdentityOutcome> DeleteUserAsync(ApplicationUser user) =>
+        Map(await userManager.DeleteAsync(user));
+
+    public async Task<int> CountActiveAdministratorsAsync()
+    {
+        var admins = await userManager.GetUsersInRoleAsync(RoleNames.Administrator);
+        return admins.Count(u => !u.IsBlocked && !u.IsHoneypot);
+    }
+
+    // ------------------------------------------------------------------ TOTP
+
+    public async Task<AuthenticatorSetup> GetAuthenticatorSetupAsync(ApplicationUser user)
+    {
+        // A fresh key for every enrollment attempt; the previous (never confirmed) one is discarded.
+        await userManager.ResetAuthenticatorKeyAsync(user);
+        var key = await userManager.GetAuthenticatorKeyAsync(user)
+            ?? throw new InvalidOperationException("Could not generate an authenticator key.");
+
+        var label = Uri.EscapeDataString($"{Issuer}:{user.Email}");
+        var uri = $"otpauth://totp/{label}?secret={key}&issuer={Uri.EscapeDataString(Issuer)}&digits=6";
+        return new AuthenticatorSetup(Group(key), uri);
+    }
+
+    public async Task<bool> VerifyTwoFactorCodeAsync(ApplicationUser user, string code)
+    {
+        if (code.Length != 6 || !code.All(char.IsAsciiDigit))
+            return false;
+
+        // A TOTP code is valid for ~90 s; accepting it twice would let an observer replay it.
+        var usedKey = $"totp-used:{user.Id}:{code}";
+        if (cache.TryGetValue(usedKey, out _))
+            return false;
+
+        var valid = await userManager.VerifyTwoFactorTokenAsync(user, TokenOptions.DefaultAuthenticatorProvider, code);
+        if (valid)
+            cache.Set(usedKey, true, TimeSpan.FromSeconds(95));
+        return valid;
+    }
+
+    public async Task<bool> RedeemRecoveryCodeAsync(ApplicationUser user, string code) =>
+        (await userManager.RedeemTwoFactorRecoveryCodeAsync(user, code)).Succeeded;
+
+    public async Task<IReadOnlyList<string>> EnableTwoFactorAsync(ApplicationUser user)
+    {
+        await userManager.SetTwoFactorEnabledAsync(user, true);
+        var codes = await userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 10);
+        return codes?.ToList() ?? [];
+    }
+
+    public async Task DisableTwoFactorAsync(ApplicationUser user)
+    {
+        await userManager.SetTwoFactorEnabledAsync(user, false);
+        await userManager.ResetAuthenticatorKeyAsync(user);
+        await userManager.GenerateNewTwoFactorRecoveryCodesAsync(user, 0);
+    }
+
+    public Task<int> CountRecoveryCodesAsync(ApplicationUser user) => userManager.CountRecoveryCodesAsync(user);
+
+    // ------------------------------------------------------------------ helpers
+
+    private static IdentityOutcome Map(IdentityResult result) =>
+        result.Succeeded
+            ? IdentityOutcome.Success
+            : new IdentityOutcome(false, result.Errors.Select(e => new IdentityFailure(e.Code, e.Description)).ToList());
+
+    private static string Group(string key)
+    {
+        var chunks = Enumerable.Range(0, (key.Length + 3) / 4).Select(i => key.Substring(i * 4, Math.Min(4, key.Length - i * 4)));
+        return string.Join(' ', chunks);
     }
 }
