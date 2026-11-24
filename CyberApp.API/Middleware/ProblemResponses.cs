@@ -1,6 +1,5 @@
 ﻿namespace CyberApp.API.Middleware;
 
-/// <summary>Writes a problem-details response with a stable <c>code</c> from places that run outside MVC (auth events, middleware).</summary>
 public static class ProblemResponses
 {
     public static async Task WriteAsync(HttpContext context, int status, string code, string detail, string? title = null)

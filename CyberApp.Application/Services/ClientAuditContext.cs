@@ -4,6 +4,9 @@ namespace CyberApp.ApplicationService.Services;
 
 public class ClientAuditContext : IClientAuditContext
 {
-    public required string Ip { get; set; }
-    public required string Hostname { get; set; }
+    public string Ip { get; set; } = "unknown";
+    public string Hostname { get; set; } = "";
+    public string? UserName { get; set; }
+    public string? UserId { get; set; }
+    public string? SessionId { get; set; }
 }
