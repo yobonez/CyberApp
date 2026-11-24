@@ -9,7 +9,6 @@ namespace CyberApp.ApplicationService.Services;
 
 public class UserService(
     IIdentityService identityService,
-    ILoginLogService loginLogService,
     IClientAuditContext clientContext
     ) : IUserService
 {

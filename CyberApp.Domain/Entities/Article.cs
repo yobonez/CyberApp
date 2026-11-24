@@ -18,6 +18,8 @@ public class Article
     public string Content { get; set; } = string.Empty;
     public ArticleStatus Status { get; set; } = ArticleStatus.Draft;
 
+    public bool IsHoneytoken { get; set; }
+
     public int CategoryId { get; set; }
     public Category Category { get; set; } = null!;
 
