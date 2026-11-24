@@ -1,4 +1,5 @@
 ﻿using System.Net;
+using CyberApp.Shared.Errors;
 
 namespace CyberApp.ApplicationService.Exceptions
 {
@@ -6,10 +7,18 @@ namespace CyberApp.ApplicationService.Exceptions
     {
         public HttpStatusCode StatusCode { get; }
 
-        protected AppException(string message, HttpStatusCode statusCode = HttpStatusCode.InternalServerError)
+        public string ErrorCode { get; }
+
+        public IDictionary<string, object?> Extensions { get; } = new Dictionary<string, object?>();
+
+        protected AppException(
+            string message,
+            HttpStatusCode statusCode = HttpStatusCode.InternalServerError,
+            string errorCode = ErrorCodes.Internal)
             : base(message)
         {
             StatusCode = statusCode;
+            ErrorCode = errorCode;
         }
     }
 }
