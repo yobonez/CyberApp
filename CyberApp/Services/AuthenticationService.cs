@@ -1,137 +1,181 @@
 using CyberApp.APIClient;
 using CyberApp.APIClient.Clients;
+using CyberApp.Shared.DTO;
 using CyberApp.Shared.Requests;
-using System.Text.Json;
 
 namespace CyberApp.Services;
 
-public sealed class AuthenticationService(
-    AuthControllerClient authClient,
-    ITokenStore tokenStore) : IAuthenticationService
+/// <summary>
+/// Holds the signed-in user, stores the access/refresh tokens and enforces the inactivity timeout on the client
+/// (the server enforces the same timeout independently). Activity = any API call or page navigation.
+/// </summary>
+public sealed class AuthenticationService : IAuthenticationService
 {
-    private string? _cachedToken;
+    private readonly AuthControllerClient _authClient;
+    private readonly ITokenStore _tokenStore;
+    private List<string> _roles = [];
+    private DateTime _lastActivityUtc = DateTime.UtcNow;
+    private TimeSpan _timeout = TimeSpan.FromMinutes(15);
+    private IDispatcherTimer? _timer;
+    private bool _ending;
 
-    public bool IsAuthenticated => GetTokenPayload() is { ExpiresAt: var expiresAt } && expiresAt > DateTimeOffset.UtcNow;
-    public string? Username => GetTokenPayload()?.Username;
+    public AuthenticationService(AuthControllerClient authClient, ITokenStore tokenStore)
+    {
+        _authClient = authClient;
+        _tokenStore = tokenStore;
+        BaseClient.RequestSent += NotifyActivity;
+        BaseClient.SessionExpired += () => _ = EndSessionAsync("Your session has expired. Please sign in again.", callServer: false);
+    }
 
-    public bool HasRole(string role) =>
-        GetTokenPayload()?.Roles.Any(value => string.Equals(value, role, StringComparison.OrdinalIgnoreCase)) == true;
+    public bool IsAuthenticated { get; private set; }
+    public string? Username { get; private set; }
+    public bool MustChangePassword { get; private set; }
+    public string? EndReason { get; set; }
+    public event Action? SessionEnded;
+
+    public bool HasRole(string role) => _roles.Any(r => string.Equals(r, role, StringComparison.OrdinalIgnoreCase));
+
+    public void NotifyActivity() => _lastActivityUtc = DateTime.UtcNow;
 
     public async Task RestoreSessionAsync()
     {
-        _cachedToken = await tokenStore.GetTokenAsync();
-        if (GetTokenPayload() is not { ExpiresAt: var expiresAt } || expiresAt <= DateTimeOffset.UtcNow)
+        if (IsAuthenticated || string.IsNullOrEmpty(await _tokenStore.GetRefreshTokenAsync()))
+            return;
+
+        try
         {
-            _cachedToken = null;
-            await tokenStore.ClearTokenAsync();
+            var me = await _authClient.MeAsync();
+            if (me is null)
+            {
+                await _tokenStore.ClearTokenAsync();
+                return;
+            }
+
+            Apply(me.UserName, me.Roles, me.InactivityTimeoutMinutes, me.MustChangePassword);
+        }
+        catch (ApiException)
+        {
+            await _tokenStore.ClearTokenAsync();
+        }
+        catch (HttpRequestException)
+        {
+            // API unreachable: stay signed out, tokens are kept for the next start.
         }
     }
 
-    public async Task SignInAsync(LoginRequest request, CancellationToken cancellationToken = default)
+    public async Task<LoginResponseDto> SignInAsync(LoginRequest request, CancellationToken cancellationToken = default)
     {
-        var token = await authClient.LoginAsync(request, cancellationToken);
-        await SaveTokenAsync(token);
+        var response = await _authClient.LoginAsync(request, cancellationToken);
+        if (!response.RequiresTwoFactor)
+            await ApplyAsync(response);
+        return response;
     }
 
-    public async Task RegisterAsync(SignUpRequest request, CancellationToken cancellationToken = default)
+    public async Task<LoginResponseDto> CompleteTwoFactorAsync(string twoFactorToken, string code, CancellationToken cancellationToken = default)
     {
-        var token = await authClient.RegisterAsync(request, cancellationToken);
-        await SaveTokenAsync(token);
+        var response = await _authClient.LoginTwoFactorAsync(
+            new TwoFactorLoginRequest { TwoFactorToken = twoFactorToken, Code = code }, cancellationToken);
+        await ApplyAsync(response);
+        return response;
     }
+
+    public async Task RegisterAsync(SignUpRequest request, CancellationToken cancellationToken = default) =>
+        await ApplyAsync(await _authClient.RegisterAsync(request, cancellationToken));
 
     public async Task VerifyEmailAsync(VerifyEmailRequest request, CancellationToken cancellationToken = default) =>
-        _ = await authClient.VerifyEmailAsync(request, cancellationToken);
+        _ = await _authClient.VerifyEmailAsync(request, cancellationToken);
 
-    public Task ChangePasswordAsync(ChangePasswordRequest request, CancellationToken cancellationToken = default) =>
-        authClient.ChangePasswordAsync(request, cancellationToken);
+    /// <summary>The server voids the old session on a password change and answers with a fresh one.</summary>
+    public async Task ChangePasswordAsync(ChangePasswordRequest request, CancellationToken cancellationToken = default) =>
+        await ApplyAsync(await _authClient.ChangePasswordAsync(request, cancellationToken));
 
     public Task ForgotPasswordAsync(ForgotPasswordRequest request, CancellationToken cancellationToken = default) =>
-        authClient.ForgotPasswordAsync(request, cancellationToken);
+        _authClient.ForgotPasswordAsync(request, cancellationToken);
 
     public Task ResetPasswordAsync(ResetPasswordRequest request, CancellationToken cancellationToken = default) =>
-        authClient.ResetPasswordAsync(request, cancellationToken);
+        _authClient.ResetPasswordAsync(request, cancellationToken);
 
     public async Task SignOutAsync(CancellationToken cancellationToken = default)
     {
         try
         {
-            await authClient.LogoutAsync(cancellationToken);
+            await _authClient.LogoutAsync(cancellationToken);
+        }
+        catch (Exception)
+        {
+            // The local session is cleared even if the API cannot be reached.
         }
         finally
         {
-            _cachedToken = null;
-            await tokenStore.ClearTokenAsync();
+            await ClearAsync();
         }
     }
 
-    private async Task SaveTokenAsync(string token)
+    // ------------------------------------------------------------------ internals
+
+    private async Task ApplyAsync(LoginResponseDto response)
     {
-        _cachedToken = token;
-        await tokenStore.SetTokenAsync(token);
+        await _tokenStore.SetTokensAsync(response.AccessToken, response.RefreshToken);
+        Apply(response.UserName, response.Roles, response.InactivityTimeoutMinutes, response.MustChangePassword);
     }
 
-    private TokenPayload? GetTokenPayload()
+    private void Apply(string userName, List<string> roles, int inactivityMinutes, bool mustChange)
     {
-        if (_cachedToken is null)
-        {
-            // The UI is constructed after the first login in the current app process.
-            // The secure-store token is loaded asynchronously by RestoreSessionAsync.
-            return null;
-        }
-
-        var parts = _cachedToken.Split('.');
-        if (parts.Length < 2)
-            return null;
-
-        try
-        {
-            var payload = parts[1].Replace('-', '+').Replace('_', '/');
-            payload = payload.PadRight(payload.Length + ((4 - payload.Length % 4) % 4), '=');
-            using var document = JsonDocument.Parse(Convert.FromBase64String(payload));
-            var root = document.RootElement;
-
-            string? username = GetString(root, "username") ?? GetString(root, "unique_name");
-            var roles = new List<string>();
-            AddRole(root, "role", roles);
-            AddRole(root, "roles", roles);
-            AddRole(root, "http://schemas.microsoft.com/ws/2008/06/identity/claims/role", roles);
-            var expiresAt = root.TryGetProperty("exp", out var exp) && exp.TryGetInt64(out var expiresUnix)
-                ? DateTimeOffset.FromUnixTimeSeconds(expiresUnix)
-                : DateTimeOffset.MinValue;
-            return new TokenPayload(_cachedToken, username, roles, expiresAt);
-        }
-        catch (Exception exception) when (exception is FormatException or JsonException or ArgumentOutOfRangeException)
-        {
-            return null;
-        }
+        Username = userName;
+        _roles = roles;
+        MustChangePassword = mustChange;
+        IsAuthenticated = true;
+        _ending = false;
+        EndReason = null;
+        _timeout = TimeSpan.FromMinutes(Math.Max(1, inactivityMinutes));
+        NotifyActivity();
+        StartTimer();
     }
 
-    private static string? GetString(JsonElement root, string name) =>
-        root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
-            ? value.GetString()
-            : null;
-
-    private static void AddRole(JsonElement root, string name, ICollection<string> roles)
+    private void StartTimer()
     {
-        if (!root.TryGetProperty(name, out var value))
+        _timer ??= CreateTimer();
+        _timer?.Start();
+    }
+
+    private IDispatcherTimer? CreateTimer()
+    {
+        var timer = Application.Current?.Dispatcher.CreateTimer();
+        if (timer is null)
+            return null;
+
+        timer.Interval = TimeSpan.FromSeconds(5);
+        timer.Tick += (_, _) =>
+        {
+            if (IsAuthenticated && DateTime.UtcNow - _lastActivityUtc > _timeout)
+                _ = EndSessionAsync($"You were signed out after {(int)_timeout.TotalMinutes} minute(s) of inactivity.", callServer: true);
+        };
+        return timer;
+    }
+
+    private async Task EndSessionAsync(string reason, bool callServer)
+    {
+        if (_ending || !IsAuthenticated)
             return;
 
-        if (value.ValueKind == JsonValueKind.String)
+        _ending = true;
+        if (callServer)
         {
-            var role = value.GetString();
-            if (!string.IsNullOrWhiteSpace(role) && !roles.Contains(role, StringComparer.OrdinalIgnoreCase))
-                roles.Add(role);
+            try { await _authClient.LogoutAsync(); } catch (Exception) { /* the server voids it by itself anyway */ }
         }
-        else if (value.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var item in value.EnumerateArray())
-            {
-                if (item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 } role &&
-                    !roles.Contains(role, StringComparer.OrdinalIgnoreCase))
-                    roles.Add(role);
-            }
-        }
+
+        await ClearAsync();
+        EndReason = reason;
+        MainThread.BeginInvokeOnMainThread(() => SessionEnded?.Invoke());
     }
 
-    private sealed record TokenPayload(string Token, string? Username, List<string> Roles, DateTimeOffset ExpiresAt);
+    private async Task ClearAsync()
+    {
+        _timer?.Stop();
+        IsAuthenticated = false;
+        MustChangePassword = false;
+        Username = null;
+        _roles = [];
+        await _tokenStore.ClearTokenAsync();
+    }
 }
