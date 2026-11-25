@@ -14,15 +14,21 @@ var builder = WebApplication.CreateBuilder(args);
 
 
 builder.Services.AddControllers();
+builder.Services.AddApiErrorShape();
 
 builder.Services.AddDBConnectionOptions();
 builder.Services.AddDB();
 builder.Services.AddScoped<IPasswordHasher<ApplicationUser>, Argon2PasswordHasher<ApplicationUser>>();
 builder.Services.AddDBIdentity();
 builder.Services.AddPasswordValidationOptions();
+builder.Services.AddSecurityOptions();
 builder.Services.AddServices();
 builder.Services.AddTurnstileConfiguration();
 builder.Services.AddHttpClient<ITurnstileService, CyberApp.ApplicationService.Services.TurnstileService>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(10);
+});
+builder.Services.AddHttpClient<IDiscordWebhookService, CyberApp.ApplicationService.Services.DiscordWebhookService>(client =>
 {
     client.Timeout = TimeSpan.FromSeconds(10);
 });
@@ -45,15 +51,16 @@ builder.Services.AddOpenApi(options => options.AddOperationTransformer<AuthOpera
 
 var app = builder.Build();
 
+// Request context (IP) first, then the access-denial audit that wraps everything below it.
 app.UseMiddleware<AuditContextMiddleware>();
 app.UseMiddleware<AccessDeniedAuditMiddleware>();
 app.UseExceptionHandler();
+app.UseStatusCodePages();
 
 app.UseHttpsRedirection();
 app.UseAuthentication();
-app.UseMiddleware<PasswordChangeEnforcementMiddleware>(); 
+app.UseMiddleware<PasswordChangeEnforcementMiddleware>();
 app.UseAuthorization();
-
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
@@ -69,3 +76,6 @@ if (app.Environment.IsDevelopment())
 app.MapControllers();
 
 app.Run();
+
+/// <summary>Makes the entry point visible to integration tests (WebApplicationFactory&lt;Program&gt;).</summary>
+public partial class Program;
