@@ -1,139 +1,175 @@
+using CyberApp.APIClient;
 using CyberApp.Controls;
 using CyberApp.Infrastructure;
 using CyberApp.Services;
+using CyberApp.Shared.Errors;
 using CyberApp.Shared.Requests;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace CyberApp.Pages;
 
-public sealed class LoginPage : ContentPage
+public sealed class LoginPage : FormPage
 {
     private readonly IAuthenticationService _authentication;
     private readonly IServiceProvider _services;
     private readonly TurnstileChallengeView _turnstile;
-    private readonly Entry _email;
-    private readonly Entry _password;
-    private readonly Label _status;
-    private readonly Button _signInButton;
+    private readonly Entry _email = UiTheme.Entry("name@example.com", keyboard: Keyboard.Email);
+    private readonly Entry _password = UiTheme.Entry("Password", password: true);
 
-    public LoginPage(
-        IAuthenticationService authentication,
-        IServiceProvider services,
-        TurnstileChallengeView turnstile)
+    // Honeypot: never visible to a person, so only an automated client fills it in. The API treats any value as a bot.
+    private readonly Entry _honeypot = new() { IsVisible = false, AutomationId = "website" };
+
+    private readonly Button _signIn;
+    private DateTime _lockedUntilUtc;
+
+    public LoginPage(IAuthenticationService authentication, IServiceProvider services, TurnstileChallengeView turnstile)
+        : base("Sign in")
     {
         _authentication = authentication;
         _services = services;
         _turnstile = turnstile;
-        _email = UiTheme.Entry("Email address", keyboard: Keyboard.Email);
-        _password = UiTheme.Entry("Password", password: true);
-        _status = UiTheme.StatusLabel();
-        _signInButton = new Button
-        {
-            Text = "Sign in",
-            TextColor = UiTheme.Background,
-            BackgroundColor = UiTheme.Primary,
-            FontAttributes = FontAttributes.Bold,
-            CornerRadius = 12,
-            HeightRequest = 50
-        };
-        _signInButton.Clicked += SignInClicked;
+        _signIn = UiTheme.Action("Sign in", SignInAsync);
 
-        var registerButton = new Button { Text = "Create an account", BackgroundColor = Colors.Transparent, TextColor = UiTheme.Primary };
-        registerButton.Clicked += async (_, _) => await Navigation.PushAsync(_services.GetRequiredService<RegisterPage>());
-        var forgotButton = new Button { Text = "Forgot password?", BackgroundColor = Colors.Transparent, TextColor = UiTheme.Muted, FontSize = 13 };
-        forgotButton.Clicked += async (_, _) => await Navigation.PushAsync(_services.GetRequiredService<ForgotPasswordPage>());
-        var verifyButton = new Button { Text = "Verify email", BackgroundColor = Colors.Transparent, TextColor = UiTheme.Muted, FontSize = 13 };
-        verifyButton.Clicked += async (_, _) => await Navigation.PushAsync(_services.GetRequiredService<VerifyEmailPage>());
-
-        var layout = UiTheme.PageLayout(14);
-        layout.Children.Add(new Label { Text = "CYBERAPP", TextColor = UiTheme.Primary, FontSize = 12, CharacterSpacing = 3, FontAttributes = FontAttributes.Bold });
-        layout.Children.Add(UiTheme.Heading("Welcome back", 32));
-        layout.Children.Add(UiTheme.Caption("Sign in to read, discuss and publish security-focused articles."));
+        Header("CyberApp", "Welcome back", "Sign in to read, discuss and publish security-focused articles.");
 
         var form = new VerticalStackLayout { Spacing = 12 };
-        form.Children.Add(_email);
-        form.Children.Add(_password);
-        form.Children.Add(new Label { Text = "Security check", TextColor = UiTheme.Text, FontAttributes = FontAttributes.Bold, FontSize = 14 });
-        form.Children.Add(_turnstile);
-        form.Children.Add(_status);
-        form.Children.Add(_signInButton);
-        form.Children.Add(registerButton);
-        form.Children.Add(forgotButton);
-        form.Children.Add(verifyButton);
-        layout.Children.Add(UiTheme.Card(form));
+        form.Children.Add(UiTheme.Field("Email", _email));
+        form.Children.Add(UiTheme.Field("Password", _password));
+        form.Children.Add(_honeypot);
+        form.Children.Add(UiTheme.Field("Security check", _turnstile));
+        form.Children.Add(_signIn);
+        Body.Children.Add(UiTheme.Card(form));
 
-        Content = new ScrollView { Content = layout, BackgroundColor = UiTheme.Background };
-        BackgroundColor = UiTheme.Background;
-        Title = "Sign in";
+        Body.Children.Add(UiTheme.Action("Forgot password?", () => PushAsync<ForgotPasswordPage>(), UiTheme.ButtonKind.Link));
+        Body.Children.Add(UiTheme.Action("Create an account", () => PushAsync<RegisterPage>(), UiTheme.ButtonKind.Link));
+        Body.Children.Add(UiTheme.Action("Verify email", () => PushAsync<VerifyEmailPage>(), UiTheme.ButtonKind.Link));
     }
 
     protected override async void OnAppearing()
     {
         base.OnAppearing();
+
+        if (_authentication.EndReason is { } reason)
+        {
+            Banner.ShowWarning(reason);   // "signed out after N minutes of inactivity"
+            _authentication.EndReason = null;
+        }
+
         await _authentication.RestoreSessionAsync();
         if (_authentication.IsAuthenticated)
         {
-            OpenWorkspace();
+            if (_authentication.MustChangePassword)
+                await OpenChangePasswordAsync(null);
+            else
+                AppNavigation.OpenWorkspace(_services);
             return;
         }
 
+        await LoadTurnstileAsync();
+    }
+
+    private async Task LoadTurnstileAsync()
+    {
         try
         {
             await _turnstile.LoadAsync();
         }
-        catch (Exception exception)
+        catch (Exception)
         {
-            _status.Text = $"Could not load the security check: {exception.Message}";
-            _status.TextColor = UiTheme.Danger;
+            Banner.ShowError("Could not load the security check. Is the API reachable?");
         }
     }
 
-    private async void SignInClicked(object? sender, EventArgs e)
+    private async Task SignInAsync()
     {
         if (string.IsNullOrWhiteSpace(_email.Text) || string.IsNullOrWhiteSpace(_password.Text))
         {
-            SetStatus("Enter your email and password.", true);
+            Banner.ShowError("Enter your email and password.");
             return;
         }
+
         if (string.IsNullOrWhiteSpace(_turnstile.Token))
         {
-            SetStatus("Complete the security check first.", true);
+            Banner.ShowError("Complete the security check first.");
             return;
         }
 
-        _signInButton.IsEnabled = false;
-        SetStatus("Signing in…");
-        try
+        var password = _password.Text;
+        var succeeded = await RunAsync(async () =>
         {
-            await _authentication.SignInAsync(new LoginRequest
+            try
             {
-                Email = _email.Text.Trim(),
-                Password = _password.Text,
-                TurnstileToken = _turnstile.Token
-            });
-            OpenWorkspace();
-        }
-        catch (Exception exception)
-        {
-            SetStatus(exception.Message, true);
-            await _turnstile.ResetAsync();
-        }
-        finally
-        {
-            _signInButton.IsEnabled = true;
-        }
+                var response = await _authentication.SignInAsync(new LoginRequest
+                {
+                    Email = Clean(_email.Text),
+                    Password = password,
+                    TurnstileToken = _turnstile.Token,
+                    Website = _honeypot.Text
+                });
+
+                _password.Text = string.Empty;
+                if (response.RequiresTwoFactor)
+                {
+                    var page = _services.GetRequiredService<TwoFactorPage>();
+                    page.TwoFactorToken = response.TwoFactorToken!;
+                    await Navigation.PushAsync(page);
+                }
+                else if (response.MustChangePassword)
+                {
+                    await OpenChangePasswordAsync(password);
+                }
+                else
+                {
+                    AppNavigation.OpenWorkspace(_services);
+                }
+            }
+            catch (ApiException exception) when (exception.Code == ErrorCodes.AccountLocked)
+            {
+                StartLockCountdown(exception.RetryAfterSeconds ?? 900);
+            }
+        });
+
+        // A CAPTCHA token can be used once: get a fresh challenge after every attempt.
+        if (!succeeded || IsLocked)
+            await LoadTurnstileAsync();
     }
 
-    private void OpenWorkspace()
+    private bool IsLocked => DateTime.UtcNow < _lockedUntilUtc;
+
+    /// <summary>Exercise 2: the login screen shows how long the lock still lasts.</summary>
+    private void StartLockCountdown(int seconds)
     {
-        var window = Application.Current?.Windows.FirstOrDefault();
-        if (window is not null)
-            window.Page = _services.GetRequiredService<AppShell>();
+        _lockedUntilUtc = DateTime.UtcNow.AddSeconds(seconds);
+        _signIn.IsEnabled = false;
+
+        void Update()
+        {
+            var left = _lockedUntilUtc - DateTime.UtcNow;
+            Banner.ShowWarning($"Too many failed attempts. Try again in {Math.Max(0, (int)left.TotalMinutes):00}:{Math.Max(0, left.Seconds):00}.");
+        }
+
+        Update();
+        Dispatcher.StartTimer(TimeSpan.FromSeconds(1), () =>
+        {
+            if (DateTime.UtcNow >= _lockedUntilUtc)
+            {
+                _signIn.IsEnabled = true;
+                Banner.ShowInfo("The lock has expired. You can try again.");
+                return false;
+            }
+
+            Update();
+            return true;
+        });
     }
 
-    private void SetStatus(string message, bool isError = false)
+    private async Task OpenChangePasswordAsync(string? knownOldPassword)
     {
-        _status.Text = message;
-        _status.TextColor = isError ? UiTheme.Danger : UiTheme.Muted;
+        var page = _services.GetRequiredService<ChangePasswordPage>();
+        page.Forced = true;
+        page.KnownOldPassword = knownOldPassword;
+        await Navigation.PushAsync(page);
     }
+
+    private Task PushAsync<TPage>() where TPage : Page => Navigation.PushAsync(_services.GetRequiredService<TPage>());
 }
