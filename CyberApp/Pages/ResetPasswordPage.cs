@@ -1,62 +1,83 @@
+using CyberApp.Controls;
 using CyberApp.Infrastructure;
 using CyberApp.Services;
 using CyberApp.Shared.Requests;
 
 namespace CyberApp.Pages;
 
-public sealed class ResetPasswordPage : ContentPage
+public sealed class ResetPasswordPage : FormPage
 {
     private readonly IAuthenticationService _authentication;
-    private readonly Entry _email = UiTheme.Entry("Email address", keyboard: Keyboard.Email);
-    private readonly Entry _code = UiTheme.Entry("Reset code");
+    private readonly TurnstileChallengeView _turnstile;
+    private readonly Entry _email = UiTheme.Entry("name@example.com", keyboard: Keyboard.Email);
+    private readonly Entry _code = UiTheme.Entry("Token from the e-mailed link");
     private readonly Entry _password = UiTheme.Entry("New password", password: true);
-    private readonly Label _status = UiTheme.StatusLabel();
+    private readonly Entry _confirm = UiTheme.Entry("Repeat the new password", password: true);
 
-    public ResetPasswordPage(IAuthenticationService authentication)
+    public ResetPasswordPage(IAuthenticationService authentication, TurnstileChallengeView turnstile) : base("Reset password")
     {
         _authentication = authentication;
-        var submit = new Button { Text = "Set new password", BackgroundColor = UiTheme.Primary, TextColor = UiTheme.Background, CornerRadius = 12 };
-        submit.Clicked += ResetClicked;
+        _turnstile = turnstile;
+
+        Header("Account recovery", "Choose a new password", "Enter your email, the reset token from the link and a new password.");
 
         var form = new VerticalStackLayout { Spacing = 12 };
-        form.Children.Add(_email);
-        form.Children.Add(_code);
-        form.Children.Add(_password);
-        form.Children.Add(_status);
-        form.Children.Add(submit);
-
-        var layout = UiTheme.PageLayout();
-        layout.Children.Add(UiTheme.Heading("Choose a new password"));
-        layout.Children.Add(UiTheme.Caption("Enter the email address, reset token from the link and a new password."));
-        layout.Children.Add(UiTheme.Card(form));
-        Content = new ScrollView { Content = layout, BackgroundColor = UiTheme.Background };
-        BackgroundColor = UiTheme.Background;
-        Title = "Reset password";
+        form.Children.Add(UiTheme.Field("Email", _email));
+        form.Children.Add(UiTheme.Field("Reset token", _code));
+        form.Children.Add(UiTheme.Field("New password", _password, "At least 15 characters, not used before, not a common password."));
+        form.Children.Add(UiTheme.Field("Repeat new password", _confirm));
+        form.Children.Add(UiTheme.Field("Security check", _turnstile));
+        form.Children.Add(UiTheme.Action("Set new password", ResetAsync));
+        Body.Children.Add(UiTheme.Card(form));
     }
 
-    private async void ResetClicked(object? sender, EventArgs e)
+    protected override async void OnAppearing()
+    {
+        base.OnAppearing();
+        await LoadTurnstileAsync();
+    }
+
+    private async Task LoadTurnstileAsync()
+    {
+        try { await _turnstile.LoadAsync(); }
+        catch (Exception) { Banner.ShowError("Could not load the security check. Is the API reachable?"); }
+    }
+
+    private async Task ResetAsync()
     {
         if (string.IsNullOrWhiteSpace(_email.Text) || string.IsNullOrWhiteSpace(_code.Text) || string.IsNullOrWhiteSpace(_password.Text))
         {
-            _status.Text = "Complete all fields.";
+            Banner.ShowError("Complete all fields.");
             return;
         }
 
-        try
+        if (_password.Text != _confirm.Text)
         {
-            await _authentication.ResetPasswordAsync(new ResetPasswordRequest
-            {
-                Email = _email.Text.Trim(),
-                ResetCode = _code.Text,
-                NewPassword = _password.Text
-            });
-            _status.TextColor = UiTheme.Primary;
-            _status.Text = "Password reset successfully. Return to sign in.";
+            Banner.ShowError("The new password and its repetition do not match.");
+            return;
         }
-        catch (Exception exception)
+
+        if (string.IsNullOrWhiteSpace(_turnstile.Token))
         {
-            _status.TextColor = UiTheme.Danger;
-            _status.Text = exception.Message;
+            Banner.ShowError("Complete the security check first.");
+            return;
         }
+
+        var succeeded = await RunAsync(() => _authentication.ResetPasswordAsync(new ResetPasswordRequest
+        {
+            Email = Clean(_email.Text),
+            ResetCode = Clean(_code.Text),
+            NewPassword = _password.Text,
+            ConfirmNewPassword = _confirm.Text,
+            TurnstileToken = _turnstile.Token
+        }));
+
+        if (succeeded)
+        {
+            _password.Text = _confirm.Text = string.Empty;
+            Banner.ShowSuccess("Password reset. Go back and sign in with the new password.");
+        }
+
+        await LoadTurnstileAsync();
     }
 }
