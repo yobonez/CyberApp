@@ -32,7 +32,7 @@ public static class DependencyInjection
         services.AddScoped<IClientAuditContext, ClientAuditContext>();
         services.AddMemoryCache();
 
-        //services.AddScoped<IAuditLogService, AuditLogService>();
+        services.AddScoped<IAuditLogService, AuditLogService>();
         //services.AddScoped<ISecuritySettingsService, SecuritySettingsService>();
         services.AddScoped<IAlertService, AlertService>();
         services.AddScoped<IHoneytokenService, HoneytokenService>();
@@ -64,10 +64,10 @@ public static class DependencyInjection
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
-        //services.AddOptions<AuditLogOptions>()
-        //    .BindConfiguration(AuditLogOptions.AuditLog)
-        //    .ValidateDataAnnotations()
-        //    .ValidateOnStart();
+        services.AddOptions<AuditLogOptions>()
+            .BindConfiguration(AuditLogOptions.AuditLog)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
 
         services.AddOptions<AlertOptions>()
             .BindConfiguration(AlertOptions.Alerts)

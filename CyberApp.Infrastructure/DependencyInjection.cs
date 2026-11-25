@@ -1,6 +1,7 @@
 ﻿using CyberApp.ApplicationService.Interfaces;
 using CyberApp.ApplicationService.Interfaces.Repository;
 using CyberApp.ApplicationService.Interfaces.Service;
+using CyberApp.Infrastructure.Auditing;
 using CyberApp.Infrastructure.Identity.Services;
 using CyberApp.Infrastructure.Persistence;
 using CyberApp.Infrastructure.Repository;
@@ -24,7 +25,7 @@ public static class DependencyInjection
         services.AddScoped<ILoginAttemptService, LoginAttemptService>();
         services.AddSingleton<IQrCodeService, QrCodeService>();
 
-        //services.AddSingleton<IAuditLogStore, CsvAuditLogStore>();
+        services.AddSingleton<IAuditLogStore, CsvAuditLogStore>();
 
         services.AddScoped<IUnitOfWork, UnitOfWork>();
 
