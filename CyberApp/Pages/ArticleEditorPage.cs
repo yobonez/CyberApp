@@ -1,50 +1,43 @@
 using CyberApp.APIClient.Clients;
 using CyberApp.Infrastructure;
+using CyberApp.Shared.DTO;
 using CyberApp.Shared.Requests;
 
 namespace CyberApp.Pages;
 
 [QueryProperty(nameof(ArticleId), "articleId")]
-public sealed class ArticleEditorPage : ContentPage
+public sealed class ArticleEditorPage : FormPage
 {
     private readonly ArticlesControllerClient _articles;
+    private readonly CategoriesControllerClient _categories;
     private readonly Entry _title = UiTheme.Entry("Article title");
     private readonly Entry _summary = UiTheme.Entry("Short summary (optional)");
-    private readonly Entry _categoryId = UiTheme.Entry("Category ID (default 1)", keyboard: Keyboard.Numeric);
-    private readonly Entry _tags = UiTheme.Entry("Tags separated by commas");
+    private readonly Picker _category = new() { Title = "Choose a category", TextColor = UiTheme.Text, TitleColor = UiTheme.Muted, BackgroundColor = UiTheme.SurfaceAlt, ItemDisplayBinding = new Binding(nameof(CategoryDto.Name)) };
+    private readonly Entry _tags = UiTheme.Entry("security, passwords");
     private readonly Editor _body = UiTheme.Editor("Write your article…", 280);
     private readonly Switch _publishNow = new() { OnColor = UiTheme.Primary };
-    private readonly Label _status = UiTheme.StatusLabel();
-    private bool _loadedExisting;
+    private bool _loaded;
 
-    public ArticleEditorPage(ArticlesControllerClient articles)
+    public ArticleEditorPage(ArticlesControllerClient articles, CategoriesControllerClient categories) : base("Article editor")
     {
         _articles = articles;
-        _categoryId.Text = "1";
+        _categories = categories;
+
+        Header("Redactor", "Article editor", "Create a draft or update an article you own.");
 
         var publishRow = new HorizontalStackLayout { Spacing = 10, VerticalOptions = LayoutOptions.Center };
         publishRow.Children.Add(_publishNow);
-        publishRow.Children.Add(new Label { Text = "Publish now (updates only)", TextColor = UiTheme.Text, VerticalTextAlignment = TextAlignment.Center });
-        var save = new Button { Text = "Save article", BackgroundColor = UiTheme.Primary, TextColor = UiTheme.Background, CornerRadius = 12 };
-        save.Clicked += SaveClicked;
+        publishRow.Children.Add(new Label { Text = "Publish (when editing an existing article)", TextColor = UiTheme.Text, VerticalTextAlignment = TextAlignment.Center });
 
-        var form = new VerticalStackLayout { Spacing = 10 };
-        form.Children.Add(_title);
-        form.Children.Add(_summary);
-        form.Children.Add(_categoryId);
-        form.Children.Add(_tags);
-        form.Children.Add(_body);
+        var form = new VerticalStackLayout { Spacing = 12 };
+        form.Children.Add(UiTheme.Field("Title", _title));
+        form.Children.Add(UiTheme.Field("Summary", _summary));
+        form.Children.Add(UiTheme.Field("Category", _category));
+        form.Children.Add(UiTheme.Field("Tags", _tags, "Separate tags with commas."));
+        form.Children.Add(UiTheme.Field("Content", _body));
         form.Children.Add(publishRow);
-        form.Children.Add(_status);
-        form.Children.Add(save);
-
-        var layout = UiTheme.PageLayout();
-        layout.Children.Add(UiTheme.Heading("Article editor"));
-        layout.Children.Add(UiTheme.Caption("Create a draft or update an article you own. Category ID 1 is used by default; use an existing category ID from your API database."));
-        layout.Children.Add(UiTheme.Card(form));
-        Content = new ScrollView { Content = layout, BackgroundColor = UiTheme.Background };
-        BackgroundColor = UiTheme.Background;
-        Title = "Article editor";
+        form.Children.Add(UiTheme.Action("Save article", SaveAsync));
+        Body.Children.Add(UiTheme.Card(form));
     }
 
     public string? ArticleId { get; set; }
@@ -52,20 +45,24 @@ public sealed class ArticleEditorPage : ContentPage
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        if (_loadedExisting || string.IsNullOrWhiteSpace(ArticleId))
+        if (_loaded)
             return;
-        _loadedExisting = true;
-        if (!int.TryParse(ArticleId, out var articleId))
+        _loaded = true;
+
+        await RunAsync(async () =>
         {
-            _status.Text = "Invalid article ID.";
-            return;
-        }
-        try
-        {
-            var article = await _articles.GetForManagementAsync(articleId);
+            var categories = await _categories.GetAllAsync();
+            _category.ItemsSource = categories;
+            if (categories.Count > 0)
+                _category.SelectedIndex = 0;
+
+            if (!int.TryParse(ArticleId, out var id))
+                return;
+
+            var article = await _articles.GetForManagementAsync(id);
             if (article is null)
             {
-                _status.Text = "Article not found.";
+                Banner.ShowError("Article not found.");
                 return;
             }
 
@@ -73,26 +70,21 @@ public sealed class ArticleEditorPage : ContentPage
             _summary.Text = article.Summary;
             _body.Text = article.Content;
             _tags.Text = string.Join(", ", article.Tags);
-            _categoryId.Text = article.CategoryId.ToString();
-            _status.Text = "Existing article loaded.";
-        }
-        catch (Exception exception)
-        {
-            _status.Text = exception.Message;
-            _status.TextColor = UiTheme.Danger;
-        }
+            _category.SelectedItem = categories.FirstOrDefault(c => c.Id == article.CategoryId);
+        });
     }
 
-    private async void SaveClicked(object? sender, EventArgs e)
+    private async Task SaveAsync()
     {
         if (string.IsNullOrWhiteSpace(_title.Text) || string.IsNullOrWhiteSpace(_body.Text))
         {
-            _status.Text = "Enter both a title and article content.";
+            Banner.ShowError("Enter both a title and the article content.");
             return;
         }
-        if (!int.TryParse(_categoryId.Text, out var categoryId) || categoryId < 1)
+
+        if (_category.SelectedItem is not CategoryDto category)
         {
-            _status.Text = "Enter a valid category ID.";
+            Banner.ShowError("Choose a category.");
             return;
         }
 
@@ -100,49 +92,24 @@ public sealed class ArticleEditorPage : ContentPage
             .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+        var summary = string.IsNullOrWhiteSpace(_summary.Text) ? null : _summary.Text.Trim();
 
-        try
+        var saved = await RunAsync(async () =>
         {
-            if (string.IsNullOrWhiteSpace(ArticleId))
+            if (!int.TryParse(ArticleId, out var id))
             {
-                await _articles.CreateAsync(new CreateArticleRequest(
-                    _title.Text.Trim(),
-                    string.IsNullOrWhiteSpace(_summary.Text) ? null : _summary.Text.Trim(),
-                    _body.Text,
-                    categoryId,
-                    tags));
+                await _articles.CreateAsync(new CreateArticleRequest(_title.Text.Trim(), summary, _body.Text, category.Id, tags));
             }
             else
             {
-                if (!int.TryParse(ArticleId, out var articleId))
-                {
-                    _status.Text = "Invalid article ID.";
-                    return;
-                }
-                var existing = await _articles.GetForManagementAsync(articleId);
-                if (existing is null)
-                {
-                    _status.Text = "The article no longer exists.";
-                    return;
-                }
-                await _articles.UpdateAsync(existing.Id, new UpdateArticleRequest(
-                    _title.Text.Trim(),
-                    string.IsNullOrWhiteSpace(_summary.Text) ? null : _summary.Text.Trim(),
-                    _body.Text,
-                    categoryId,
-                    tags,
-                    _publishNow.IsToggled));
+                await _articles.UpdateAsync(id, new UpdateArticleRequest(_title.Text.Trim(), summary, _body.Text, category.Id, tags, _publishNow.IsToggled));
             }
+        });
 
-            _status.TextColor = UiTheme.Primary;
-            _status.Text = "Article saved.";
-            await DisplayAlertAsync("Saved", "Your article was saved.", "OK");
-            await Shell.Current.GoToAsync("..");
-        }
-        catch (Exception exception)
+        if (saved)
         {
-            _status.TextColor = UiTheme.Danger;
-            _status.Text = exception.Message;
+            await DisplayAlert("Saved", "Your article was saved.", "OK");
+            await Shell.Current.GoToAsync("..");
         }
     }
 }
