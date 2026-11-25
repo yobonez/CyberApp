@@ -24,7 +24,8 @@ public sealed class AuthenticationService : IAuthenticationService
         _authClient = authClient;
         _tokenStore = tokenStore;
         BaseClient.RequestSent += NotifyActivity;
-        BaseClient.SessionExpired += () => _ = EndSessionAsync("Your session has expired. Please sign in again.", callServer: false);
+        BaseClient.SessionExpired += () => MainThread.BeginInvokeOnMainThread(
+            () => _ = EndSessionAsync("Your session has expired. Please sign in again.", callServer: false));
     }
 
     public bool IsAuthenticated { get; private set; }
@@ -57,7 +58,7 @@ public sealed class AuthenticationService : IAuthenticationService
         {
             await _tokenStore.ClearTokenAsync();
         }
-        catch (HttpRequestException)
+        catch (Exception)
         {
             // API unreachable: stay signed out, tokens are kept for the next start.
         }
