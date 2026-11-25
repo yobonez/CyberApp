@@ -88,12 +88,12 @@ public static class DependencyInjection
             .BindConfiguration(ClientIpOptions.ClientIp)
             .ValidateOnStart();
 
-        //services.AddOptions<PublicUrlOptions>()
-        //    .BindConfiguration(PublicUrlOptions.PublicUrl)
-        //    .Validate(o => string.IsNullOrWhiteSpace(o.BaseUrl) ||
-        //                   (Uri.TryCreate(o.BaseUrl, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"),
-        //        "PublicUrl:BaseUrl must be an absolute http(s) URL.")
-        //    .ValidateOnStart();
+        services.AddOptions<PublicUrlOptions>()
+            .BindConfiguration(PublicUrlOptions.PublicUrl)
+            .Validate(o => string.IsNullOrWhiteSpace(o.BaseUrl) ||
+                           (Uri.TryCreate(o.BaseUrl, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"),
+                "PublicUrl:BaseUrl must be an absolute http(s) URL.")
+            .ValidateOnStart();
 
         return services;
     }

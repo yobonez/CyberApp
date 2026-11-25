@@ -1,11 +1,15 @@
-﻿using CyberApp.ApplicationService.Options;
+﻿using CyberApp.ApplicationService.Interfaces.Service;
 using CyberApp.Domain.Entities.Identity;
 using Microsoft.AspNetCore.Identity;
-using Microsoft.Extensions.Options;
 
-public class AdvancedSequencePasswordValidator(IOptions<PasswordValidationOptions> passValidOpts) : IPasswordValidator<ApplicationUser>
+namespace CyberApp.API.PasswordValidators;
+
+/// <summary>
+/// Blokowanie sekwencji klawiaturowych.
+/// </summary>
+public class AdvancedSequencePasswordValidator(ISecuritySettingsService settings) : IPasswordValidator<ApplicationUser>
 {
-    private const int MaxAllowedSequenceLength = 3; 
+    private const int MaxAllowedSequenceLength = 3;
 
     private static readonly string[] QwertyRows =
     {
@@ -31,17 +35,17 @@ public class AdvancedSequencePasswordValidator(IOptions<PasswordValidationOption
         "0"
     };
 
-    public Task<IdentityResult> ValidateAsync(
+    public async Task<IdentityResult> ValidateAsync(
         UserManager<ApplicationUser> manager,
         ApplicationUser user,
         string? password)
     {
-        bool result = bool.TryParse(passValidOpts.Value.BlockKeyboardSequences, out var validatorOn);
-        if (!result)
-            throw new ArgumentException("Invalid boolean value for PasswordValidationOptions.BlockKeyboardSequences.");
+        if (string.IsNullOrEmpty(password))
+            return IdentityResult.Success;
 
-        if (!validatorOn || string.IsNullOrEmpty(password))
-            return Task.FromResult(IdentityResult.Success);
+        var current = await settings.GetAsync();
+        if (!current.SequenceValidatorEnabled)
+            return IdentityResult.Success;
 
         if (HasAlphabeticalOrNumericRun(password) ||
             HasRepeatedCharacters(password) ||
@@ -49,14 +53,14 @@ public class AdvancedSequencePasswordValidator(IOptions<PasswordValidationOption
             HasKeyboardWalk(password, ShiftedQwertyRows) ||
             HasKeyboardWalk(password, NumpadRows))
         {
-            return Task.FromResult(IdentityResult.Failed(new IdentityError
+            return IdentityResult.Failed(new IdentityError
             {
-                Code = "WeakPasswordSequence",
-                Description = "Hasło nie może zawierać sekwencji klawiaturowych, ciągów rosnących/malejących ani powtarzających się znaków."
-            }));
+                Code = "PasswordWeakSequence",
+                Description = "The password must not contain keyboard sequences (qwerty, asdf), ascending/descending runs (1234, abcd) or repeated characters (aaaa)."
+            });
         }
 
-        return Task.FromResult(IdentityResult.Success);
+        return IdentityResult.Success;
     }
 
     /// <summary>
