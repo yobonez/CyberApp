@@ -55,10 +55,10 @@ public static class DependencyInjection
         })
                 .AddRoles<IdentityRole>()
                 .AddEntityFrameworkStores<ApplicationDbContext>()
-                //.AddPasswordValidator<MaximumLengthPasswordValidator>()
+                .AddPasswordValidator<MaximumLengthPasswordValidator>()
                 .AddPasswordValidator<AdvancedSequencePasswordValidator>()   // variant 3 rule, admin-toggleable
-                //.AddPasswordValidator<NistBadPasswordValidator>()            // common / context-specific passwords
-                //.AddPasswordValidator<PasswordHistoryValidator>()            // never reuse an old password
+                .AddPasswordValidator<NistBadPasswordValidator>()            // common / context-specific passwords
+                .AddPasswordValidator<PasswordHistoryValidator>()            // never reuse an old password
                 .AddDefaultTokenProviders();
 
         services.AddOptions<IdentityOptions>()
