@@ -2,19 +2,25 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using CyberApp.Shared.DTO;
+using CyberApp.Shared.Requests;
 
 namespace CyberApp.APIClient;
 
 /// <summary>
-/// Shared HTTP pipeline for controller clients: JSON serialization, bearer token
-/// injection, cancellation and consistent API error messages.
+/// Shared HTTP pipeline for controller clients: JSON, bearer token, consistent errors and automatic session refresh
+/// (a 401 on an authenticated call triggers one refresh-token exchange and one retry).
 /// </summary>
 public abstract class BaseClient(HttpClient httpClient, ITokenStore tokenStore)
 {
-    public delegate void TriggerLogout();
-    public event TriggerLogout? OnSessionExpired;
-
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    private static readonly SemaphoreSlim RefreshGate = new(1, 1);
+
+    /// <summary>Raised when the server ended the session (inactivity, logout elsewhere, password change...).</summary>
+    public static event Action? SessionExpired;
+
+    /// <summary>Raised for every request: the app uses it as "the user is active" for its own inactivity timer.</summary>
+    public static event Action? RequestSent;
 
     protected HttpClient HttpClient { get; } = httpClient;
     public Uri ApiBaseAddress => HttpClient.BaseAddress
@@ -25,6 +31,9 @@ public abstract class BaseClient(HttpClient httpClient, ITokenStore tokenStore)
 
     protected Task<T?> PostAsync<T>(string uri, object body, CancellationToken cancellationToken = default) =>
         SendForResultAsync<T>(HttpMethod.Post, uri, body, cancellationToken);
+
+    protected Task<T?> PostAsync<T>(string uri, CancellationToken cancellationToken = default) =>
+        SendForResultAsync<T>(HttpMethod.Post, uri, null, cancellationToken);
 
     protected Task<T?> PutAsync<T>(string uri, object body, CancellationToken cancellationToken = default) =>
         SendForResultAsync<T>(HttpMethod.Put, uri, body, cancellationToken);
@@ -47,11 +56,13 @@ public abstract class BaseClient(HttpClient httpClient, ITokenStore tokenStore)
         return await response.Content.ReadAsStringAsync(cancellationToken);
     }
 
-    private async Task<T?> SendForResultAsync<T>(
-        HttpMethod method,
-        string uri,
-        object? body,
-        CancellationToken cancellationToken)
+    protected async Task<byte[]> GetBytesAsync(string uri, CancellationToken cancellationToken = default)
+    {
+        using var response = await SendCoreAsync(HttpMethod.Get, uri, null, cancellationToken);
+        return await response.Content.ReadAsByteArrayAsync(cancellationToken);
+    }
+
+    private async Task<T?> SendForResultAsync<T>(HttpMethod method, string uri, object? body, CancellationToken cancellationToken)
     {
         using var response = await SendCoreAsync(method, uri, body, cancellationToken);
         if (response.StatusCode == HttpStatusCode.NoContent)
@@ -61,20 +72,12 @@ public abstract class BaseClient(HttpClient httpClient, ITokenStore tokenStore)
         if (string.IsNullOrWhiteSpace(responseBody))
             return default;
 
-        // ASP.NET Core writes string results (for example, JWT tokens and
-        // verification confirmations) as plain text rather than JSON strings.
+        // ASP.NET Core writes string results as plain text rather than JSON strings.
         if (typeof(T) == typeof(string))
         {
             string value;
-            try
-            {
-                value = JsonSerializer.Deserialize<string>(responseBody, JsonOptions) ?? string.Empty;
-            }
-            catch (JsonException)
-            {
-                value = responseBody;
-            }
-
+            try { value = JsonSerializer.Deserialize<string>(responseBody, JsonOptions) ?? string.Empty; }
+            catch (JsonException) { value = responseBody; }
             return (T)(object)value;
         }
 
@@ -84,75 +87,149 @@ public abstract class BaseClient(HttpClient httpClient, ITokenStore tokenStore)
         }
         catch (JsonException exception)
         {
-            throw new InvalidOperationException(
-                $"The API response for '{uri}' could not be read as {typeof(T).Name}.", exception);
+            throw new InvalidOperationException($"The API response for '{uri}' could not be read as {typeof(T).Name}.", exception);
         }
     }
 
-    private async Task SendAsync(
-        HttpMethod method,
-        string uri,
-        object? body,
-        CancellationToken cancellationToken)
+    private async Task SendAsync(HttpMethod method, string uri, object? body, CancellationToken cancellationToken)
     {
         using var response = await SendCoreAsync(method, uri, body, cancellationToken);
-        // Read the response so the connection can be returned to the pool promptly.
         _ = await response.Content.ReadAsStringAsync(cancellationToken);
     }
 
-    private async Task<HttpResponseMessage> SendCoreAsync(
-        HttpMethod method,
-        string uri,
-        object? body,
-        CancellationToken cancellationToken)
+    private async Task<HttpResponseMessage> SendCoreAsync(HttpMethod method, string uri, object? body, CancellationToken cancellationToken)
     {
-        using var request = new HttpRequestMessage(method, uri);
-        if (body is not null)
-            request.Content = JsonContent.Create(body, options: JsonOptions);
+        RequestSent?.Invoke();
 
         var token = await tokenStore.GetTokenAsync();
-        if (!string.IsNullOrWhiteSpace(token))
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var response = await SendOnceAsync(method, uri, body, token, cancellationToken);
 
-        var response = await HttpClient.SendAsync(
-            request,
-            HttpCompletionOption.ResponseHeadersRead,
-            cancellationToken);
+        if (response.StatusCode == HttpStatusCode.Unauthorized && !string.IsNullOrEmpty(token) && !IsCredentialEndpoint(uri))
+        {
+            response.Dispose();
+            if (await TryRefreshAsync(token, cancellationToken))
+            {
+                response = await SendOnceAsync(method, uri, body, await tokenStore.GetTokenAsync(), cancellationToken);
+            }
+            else
+            {
+                await tokenStore.ClearTokenAsync();
+                SessionExpired?.Invoke();
+                throw new ApiException(HttpStatusCode.Unauthorized, "Your session has expired. Sign in again.",
+                    code: "auth.session_expired");
+            }
+        }
 
         if (response.IsSuccessStatusCode)
             return response;
 
-        if (response.StatusCode == HttpStatusCode.Unauthorized)
-            OnSessionExpired?.Invoke();
-
         var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
-        var message = ExtractErrorMessage(responseBody);
-        var exception = new ApiException(response.StatusCode, message, responseBody);
-
+        var problem = ParseProblem(responseBody);
+        var exception = new ApiException(response.StatusCode, problem.Message, responseBody, problem.Code, problem.RetryAfterSeconds);
         response.Dispose();
         throw exception;
     }
 
-    private static string ExtractErrorMessage(string responseBody)
+    private async Task<HttpResponseMessage> SendOnceAsync(HttpMethod method, string uri, object? body, string? token, CancellationToken cancellationToken)
+    {
+        using var request = new HttpRequestMessage(method, uri);
+        if (body is not null)
+            request.Content = JsonContent.Create(body, options: JsonOptions);
+        if (!string.IsNullOrWhiteSpace(token))
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        return await HttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+    }
+
+    /// <summary>Exchanges the refresh token for a new pair. Single flight: parallel 401s trigger one refresh.</summary>
+    private async Task<bool> TryRefreshAsync(string failedAccessToken, CancellationToken cancellationToken)
+    {
+        await RefreshGate.WaitAsync(cancellationToken);
+        try
+        {
+            var current = await tokenStore.GetTokenAsync();
+            if (!string.IsNullOrEmpty(current) && current != failedAccessToken)
+                return true; // another call already refreshed
+
+            var refreshToken = await tokenStore.GetRefreshTokenAsync();
+            if (string.IsNullOrEmpty(refreshToken))
+                return false;
+
+            using var request = new HttpRequestMessage(HttpMethod.Post, "api/Auth/refresh")
+            {
+                Content = JsonContent.Create(new RefreshRequest { RefreshToken = refreshToken }, options: JsonOptions)
+            };
+            using var response = await HttpClient.SendAsync(request, cancellationToken);
+            if (!response.IsSuccessStatusCode)
+                return false;
+
+            var session = JsonSerializer.Deserialize<LoginResponseDto>(
+                await response.Content.ReadAsStringAsync(cancellationToken), JsonOptions);
+            if (session is null || string.IsNullOrEmpty(session.AccessToken))
+                return false;
+
+            await tokenStore.SetTokensAsync(session.AccessToken, session.RefreshToken);
+            return true;
+        }
+        catch (HttpRequestException)
+        {
+            return false;
+        }
+        finally
+        {
+            RefreshGate.Release();
+        }
+    }
+
+    // Calls where a 401 means "wrong credentials / bad code", not "access token expired".
+    private static bool IsCredentialEndpoint(string uri) =>
+        uri.Equals("api/Auth", StringComparison.OrdinalIgnoreCase) ||
+        uri.StartsWith("api/Auth/login", StringComparison.OrdinalIgnoreCase) ||
+        uri.StartsWith("api/Auth/register", StringComparison.OrdinalIgnoreCase) ||
+        uri.StartsWith("api/Auth/refresh", StringComparison.OrdinalIgnoreCase) ||
+        uri.StartsWith("api/Auth/forgotPassword", StringComparison.OrdinalIgnoreCase) ||
+        uri.StartsWith("api/Auth/sendResetPassword", StringComparison.OrdinalIgnoreCase);
+
+    private static (string Message, string? Code, int? RetryAfterSeconds) ParseProblem(string responseBody)
     {
         if (string.IsNullOrWhiteSpace(responseBody))
-            return "The API request failed.";
+            return ("The API request failed.", null, null);
 
         try
         {
             using var document = JsonDocument.Parse(responseBody);
             var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+                return (Truncate(responseBody), null, null);
+
+            var code = root.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() : null;
+            int? retry = root.TryGetProperty("retryAfterSeconds", out var r) && r.ValueKind == JsonValueKind.Number ? r.GetInt32() : null;
+
+            // Validation problems: list the individual messages (they say what is wrong with the new password).
+            if (root.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Object)
+            {
+                var messages = errors.EnumerateObject()
+                    .SelectMany(p => p.Value.ValueKind == JsonValueKind.Array ? p.Value.EnumerateArray() : [])
+                    .Where(v => v.ValueKind == JsonValueKind.String)
+                    .Select(v => v.GetString()!)
+                    .ToList();
+                if (messages.Count > 0)
+                    return (string.Join(" ", messages), code, retry);
+            }
+
             foreach (var name in new[] { "detail", "title", "message" })
             {
                 if (root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String)
-                    return value.GetString()!;
+                    return (value.GetString()!, code, retry);
             }
         }
         catch (JsonException)
         {
-            // Some endpoints intentionally return a plain-text error body.
+            // plain-text error body
         }
 
-        return responseBody.Length <= 500 ? responseBody : responseBody[..500];
+        return (Truncate(responseBody), null, null);
     }
+
+    private static string Truncate(string text) => text.Length <= 500 ? text : text[..500];
 }
