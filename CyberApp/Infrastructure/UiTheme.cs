@@ -132,8 +132,20 @@ public static class UiTheme
         button.Clicked += async (_, _) =>
         {
             button.IsEnabled = false;
-            try { await handler(); }
-            finally { button.IsEnabled = true; }
+            try
+            {
+                await handler();
+            }
+            catch (Exception exception)
+            {
+                // Click handlers are async void: never let an exception crash the app. Pages report errors themselves
+                // (FormPage.RunAsync); this only catches what slipped through.
+                System.Diagnostics.Debug.WriteLine(exception);
+            }
+            finally
+            {
+                button.IsEnabled = true;
+            }
         };
         return button;
     }

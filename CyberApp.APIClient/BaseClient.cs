@@ -50,25 +50,28 @@ public abstract class BaseClient(HttpClient httpClient, ITokenStore tokenStore)
     protected Task DeleteAsync(string uri, CancellationToken cancellationToken = default) =>
         SendAsync(HttpMethod.Delete, uri, null, cancellationToken);
 
+    // Every await below uses ConfigureAwait(false): this is library code, it must not hop back to the UI thread.
+    // (On Android, network/stream work continued on the main thread throws NetworkOnMainThreadException.)
+
     protected async Task<string> GetTextAsync(string uri, CancellationToken cancellationToken = default)
     {
-        using var response = await SendCoreAsync(HttpMethod.Get, uri, null, cancellationToken);
-        return await response.Content.ReadAsStringAsync(cancellationToken);
+        using var response = await SendCoreAsync(HttpMethod.Get, uri, null, cancellationToken).ConfigureAwait(false);
+        return await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
     }
 
     protected async Task<byte[]> GetBytesAsync(string uri, CancellationToken cancellationToken = default)
     {
-        using var response = await SendCoreAsync(HttpMethod.Get, uri, null, cancellationToken);
-        return await response.Content.ReadAsByteArrayAsync(cancellationToken);
+        using var response = await SendCoreAsync(HttpMethod.Get, uri, null, cancellationToken).ConfigureAwait(false);
+        return await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<T?> SendForResultAsync<T>(HttpMethod method, string uri, object? body, CancellationToken cancellationToken)
     {
-        using var response = await SendCoreAsync(method, uri, body, cancellationToken);
+        using var response = await SendCoreAsync(method, uri, body, cancellationToken).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.NoContent)
             return default;
 
-        var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
+        var responseBody = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(responseBody))
             return default;
 
@@ -93,27 +96,29 @@ public abstract class BaseClient(HttpClient httpClient, ITokenStore tokenStore)
 
     private async Task SendAsync(HttpMethod method, string uri, object? body, CancellationToken cancellationToken)
     {
-        using var response = await SendCoreAsync(method, uri, body, cancellationToken);
-        _ = await response.Content.ReadAsStringAsync(cancellationToken);
+        using var response = await SendCoreAsync(method, uri, body, cancellationToken).ConfigureAwait(false);
+        _ = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
     }
 
     private async Task<HttpResponseMessage> SendCoreAsync(HttpMethod method, string uri, object? body, CancellationToken cancellationToken)
     {
         RequestSent?.Invoke();
 
-        var token = await tokenStore.GetTokenAsync();
-        var response = await SendOnceAsync(method, uri, body, token, cancellationToken);
+        var token = await tokenStore.GetTokenAsync().ConfigureAwait(false);
+        var response = await SendOnceAsync(method, uri, body, token, cancellationToken).ConfigureAwait(false);
 
         if (response.StatusCode == HttpStatusCode.Unauthorized && !string.IsNullOrEmpty(token) && !IsCredentialEndpoint(uri))
         {
+            // The access token expired (or the session ended): try the refresh token once, then retry the call.
             response.Dispose();
-            if (await TryRefreshAsync(token, cancellationToken))
+            if (await TryRefreshAsync(token, cancellationToken).ConfigureAwait(false))
             {
-                response = await SendOnceAsync(method, uri, body, await tokenStore.GetTokenAsync(), cancellationToken);
+                var newToken = await tokenStore.GetTokenAsync().ConfigureAwait(false);
+                response = await SendOnceAsync(method, uri, body, newToken, cancellationToken).ConfigureAwait(false);
             }
             else
             {
-                await tokenStore.ClearTokenAsync();
+                await tokenStore.ClearTokenAsync().ConfigureAwait(false);
                 SessionExpired?.Invoke();
                 throw new ApiException(HttpStatusCode.Unauthorized, "Your session has expired. Sign in again.",
                     code: "auth.session_expired");
@@ -123,7 +128,7 @@ public abstract class BaseClient(HttpClient httpClient, ITokenStore tokenStore)
         if (response.IsSuccessStatusCode)
             return response;
 
-        var responseBody = await response.Content.ReadAsStringAsync(cancellationToken);
+        var responseBody = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
         var problem = ParseProblem(responseBody);
         var exception = new ApiException(response.StatusCode, problem.Message, responseBody, problem.Code, problem.RetryAfterSeconds);
         response.Dispose();
@@ -138,20 +143,25 @@ public abstract class BaseClient(HttpClient httpClient, ITokenStore tokenStore)
         if (!string.IsNullOrWhiteSpace(token))
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
-        return await HttpClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        // Default completion option = the whole body is read (buffered) inside HttpClient, on a background thread.
+        // Disposing a response whose body was NOT read makes Android drain the socket on the calling thread.
+        return await HttpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
     }
 
-    /// <summary>Exchanges the refresh token for a new pair. Single flight: parallel 401s trigger one refresh.</summary>
+    /// <summary>
+    /// Exchanges the refresh token for a new pair. Single flight: parallel 401s trigger one refresh.
+    /// Returns false only when the server rejects the refresh token; network errors propagate (the user stays signed in).
+    /// </summary>
     private async Task<bool> TryRefreshAsync(string failedAccessToken, CancellationToken cancellationToken)
     {
-        await RefreshGate.WaitAsync(cancellationToken);
+        await RefreshGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var current = await tokenStore.GetTokenAsync();
+            var current = await tokenStore.GetTokenAsync().ConfigureAwait(false);
             if (!string.IsNullOrEmpty(current) && current != failedAccessToken)
                 return true; // another call already refreshed
 
-            var refreshToken = await tokenStore.GetRefreshTokenAsync();
+            var refreshToken = await tokenStore.GetRefreshTokenAsync().ConfigureAwait(false);
             if (string.IsNullOrEmpty(refreshToken))
                 return false;
 
@@ -159,21 +169,17 @@ public abstract class BaseClient(HttpClient httpClient, ITokenStore tokenStore)
             {
                 Content = JsonContent.Create(new RefreshRequest { RefreshToken = refreshToken }, options: JsonOptions)
             };
-            using var response = await HttpClient.SendAsync(request, cancellationToken);
+            using var response = await HttpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
                 return false;
 
             var session = JsonSerializer.Deserialize<LoginResponseDto>(
-                await response.Content.ReadAsStringAsync(cancellationToken), JsonOptions);
+                await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false), JsonOptions);
             if (session is null || string.IsNullOrEmpty(session.AccessToken))
                 return false;
 
-            await tokenStore.SetTokensAsync(session.AccessToken, session.RefreshToken);
+            await tokenStore.SetTokensAsync(session.AccessToken, session.RefreshToken).ConfigureAwait(false);
             return true;
-        }
-        catch (HttpRequestException)
-        {
-            return false;
         }
         finally
         {

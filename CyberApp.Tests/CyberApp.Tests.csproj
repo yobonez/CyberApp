@@ -21,6 +21,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\CyberApp.API\CyberApp.API.csproj" />
+    <ProjectReference Include="..\CyberApp.APIClient\CyberApp.APIClient.csproj" />
     <ProjectReference Include="..\CyberApp.Application\CyberApp.ApplicationService.csproj" />
     <ProjectReference Include="..\CyberApp.Infrastructure\CyberApp.Infrastructure.csproj" />
     <ProjectReference Include="..\CyberApp.Shared\CyberApp.Shared.csproj" />

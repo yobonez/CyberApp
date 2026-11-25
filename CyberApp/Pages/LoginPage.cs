@@ -49,20 +49,28 @@ public sealed class LoginPage : FormPage
     {
         base.OnAppearing();
 
-        if (_authentication.EndReason is { } reason)
+        // async void: an exception escaping from here would crash the app, so everything is guarded.
+        try
         {
-            Banner.ShowWarning(reason);   // "signed out after N minutes of inactivity"
-            _authentication.EndReason = null;
-        }
+            if (_authentication.EndReason is { } reason)
+            {
+                Banner.ShowWarning(reason);   // "signed out after N minutes of inactivity"
+                _authentication.EndReason = null;
+            }
 
-        await _authentication.RestoreSessionAsync();
-        if (_authentication.IsAuthenticated)
+            await _authentication.RestoreSessionAsync();
+            if (_authentication.IsAuthenticated)
+            {
+                if (_authentication.MustChangePassword)
+                    await OpenChangePasswordAsync(null);
+                else
+                    AppNavigation.OpenWorkspace(_services);
+                return;
+            }
+        }
+        catch (Exception)
         {
-            if (_authentication.MustChangePassword)
-                await OpenChangePasswordAsync(null);
-            else
-                AppNavigation.OpenWorkspace(_services);
-            return;
+            Banner.ShowError("Could not restore your previous session. Please sign in.");
         }
 
         await LoadTurnstileAsync();

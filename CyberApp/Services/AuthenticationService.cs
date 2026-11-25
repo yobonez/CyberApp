@@ -24,7 +24,9 @@ public sealed class AuthenticationService : IAuthenticationService
         _authClient = authClient;
         _tokenStore = tokenStore;
         BaseClient.RequestSent += NotifyActivity;
-        BaseClient.SessionExpired += () => _ = EndSessionAsync("Your session has expired. Please sign in again.", callServer: false);
+        // BaseClient raises this from a background thread (it uses ConfigureAwait(false)): hop to the UI thread first.
+        BaseClient.SessionExpired += () => MainThread.BeginInvokeOnMainThread(
+            () => _ = EndSessionAsync("Your session has expired. Please sign in again.", callServer: false));
     }
 
     public bool IsAuthenticated { get; private set; }
@@ -55,11 +57,12 @@ public sealed class AuthenticationService : IAuthenticationService
         }
         catch (ApiException)
         {
+            // The server rejected the session (and the refresh token): start from the login screen.
             await _tokenStore.ClearTokenAsync();
         }
-        catch (HttpRequestException)
+        catch (Exception)
         {
-            // API unreachable: stay signed out, tokens are kept for the next start.
+            // API unreachable or any other problem: stay signed out, tokens are kept for the next start.
         }
     }
 
