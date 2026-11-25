@@ -1,84 +1,41 @@
 using CyberApp.Infrastructure;
 using CyberApp.Services;
-using CyberApp.Shared.Requests;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace CyberApp.Pages;
 
-public sealed class SettingsPage : ContentPage
+public sealed class SettingsPage : FormPage
 {
     private readonly IAuthenticationService _authentication;
     private readonly IServiceProvider _services;
-    private readonly Entry _oldPassword = UiTheme.Entry("Current password", password: true);
-    private readonly Entry _newPassword = UiTheme.Entry("New password", password: true);
-    private readonly Label _status = UiTheme.StatusLabel();
 
-    public SettingsPage(IAuthenticationService authentication, IServiceProvider services)
+    public SettingsPage(IAuthenticationService authentication, IServiceProvider services) : base("Settings")
     {
         _authentication = authentication;
         _services = services;
 
-        var change = new Button { Text = "Change password", BackgroundColor = UiTheme.Primary, TextColor = UiTheme.Background, CornerRadius = 12 };
-        change.Clicked += ChangePasswordClicked;
-        var logout = new Button { Text = "Sign out", BackgroundColor = UiTheme.SurfaceAlt, TextColor = UiTheme.Danger, CornerRadius = 12 };
-        logout.Clicked += LogoutClicked;
+        Header("Account", "Settings", $"Signed in as {_authentication.Username ?? "CyberApp user"}.");
 
-        var form = new VerticalStackLayout { Spacing = 10 };
-        form.Children.Add(_oldPassword);
-        form.Children.Add(_newPassword);
-        form.Children.Add(change);
-        form.Children.Add(_status);
-        form.Children.Add(logout);
+        var password = new VerticalStackLayout { Spacing = 10 };
+        password.Children.Add(UiTheme.SectionTitle("Password"));
+        password.Children.Add(UiTheme.Caption("Changing it signs you out everywhere else."));
+        password.Children.Add(UiTheme.Action("Change password", () => Navigation.PushAsync(NewChangePasswordPage()), UiTheme.ButtonKind.Secondary));
+        Body.Children.Add(UiTheme.Card(password));
 
-        var layout = UiTheme.PageLayout();
-        layout.Children.Add(UiTheme.Heading("Account settings"));
-        layout.Children.Add(UiTheme.Caption($"Signed in as {_authentication.Username ?? "CyberApp user"}."));
-        layout.Children.Add(UiTheme.Card(form));
-        Content = new ScrollView { Content = layout, BackgroundColor = UiTheme.Background };
-        BackgroundColor = UiTheme.Background;
-        Title = "Settings";
+        var twoFactor = new VerticalStackLayout { Spacing = 10 };
+        twoFactor.Children.Add(UiTheme.SectionTitle("Two-factor authentication"));
+        twoFactor.Children.Add(UiTheme.Caption("Protect your account with a time-based code from an authenticator app (TOTP)."));
+        twoFactor.Children.Add(UiTheme.Action("Manage two-factor authentication", () => Navigation.PushAsync(_services.GetRequiredService<TwoFactorSetupPage>()), UiTheme.ButtonKind.Secondary));
+        Body.Children.Add(UiTheme.Card(twoFactor));
+
+        Body.Children.Add(UiTheme.Action("Sign out", SignOutAsync, UiTheme.ButtonKind.Danger));
     }
 
-    private async void ChangePasswordClicked(object? sender, EventArgs e)
+    private ChangePasswordPage NewChangePasswordPage() => _services.GetRequiredService<ChangePasswordPage>();
+
+    private async Task SignOutAsync()
     {
-        if (string.IsNullOrWhiteSpace(_oldPassword.Text) || string.IsNullOrWhiteSpace(_newPassword.Text))
-        {
-            _status.Text = "Enter both passwords.";
-            return;
-        }
-
-        try
-        {
-            await _authentication.ChangePasswordAsync(new ChangePasswordRequest
-            {
-                OldPassword = _oldPassword.Text,
-                NewPassword = _newPassword.Text
-            });
-            _oldPassword.Text = string.Empty;
-            _newPassword.Text = string.Empty;
-            _status.TextColor = UiTheme.Primary;
-            _status.Text = "Password changed.";
-        }
-        catch (Exception exception)
-        {
-            _status.TextColor = UiTheme.Danger;
-            _status.Text = exception.Message;
-        }
-    }
-
-    private async void LogoutClicked(object? sender, EventArgs e)
-    {
-        try
-        {
-            await _authentication.SignOutAsync();
-        }
-        catch
-        {
-            // The local token is cleared by AuthenticationService even if the API is unreachable.
-        }
-
-        var window = Application.Current?.Windows.FirstOrDefault();
-        if (window is not null)
-            window.Page = _services.GetRequiredService<LoginPage>();
+        await _authentication.SignOutAsync();
+        AppNavigation.OpenLogin(_services);
     }
 }

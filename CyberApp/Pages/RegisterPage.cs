@@ -5,119 +5,71 @@ using CyberApp.Shared.Requests;
 
 namespace CyberApp.Pages;
 
-public sealed class RegisterPage : ContentPage
+public sealed class RegisterPage : FormPage
 {
     private readonly IAuthenticationService _authentication;
     private readonly IServiceProvider _services;
     private readonly TurnstileChallengeView _turnstile;
-    private readonly Entry _username;
-    private readonly Entry _email;
-    private readonly Entry _password;
-    private readonly Label _status;
-    private readonly Button _registerButton;
+    private readonly Entry _username = UiTheme.Entry("Choose a user name");
+    private readonly Entry _email = UiTheme.Entry("name@example.com", keyboard: Keyboard.Email);
+    private readonly Entry _password = UiTheme.Entry("At least 15 characters", password: true);
 
-    public RegisterPage(
-        IAuthenticationService authentication,
-        IServiceProvider services,
-        TurnstileChallengeView turnstile)
+    public RegisterPage(IAuthenticationService authentication, IServiceProvider services, TurnstileChallengeView turnstile)
+        : base("Register")
     {
         _authentication = authentication;
         _services = services;
         _turnstile = turnstile;
-        _username = UiTheme.Entry("Username");
-        _email = UiTheme.Entry("Email address", keyboard: Keyboard.Email);
-        _password = UiTheme.Entry("Password (15 characters minimum)", password: true);
-        _status = UiTheme.StatusLabel();
-        _registerButton = new Button
-        {
-            Text = "Create account",
-            TextColor = UiTheme.Background,
-            BackgroundColor = UiTheme.Primary,
-            FontAttributes = FontAttributes.Bold,
-            CornerRadius = 12,
-            HeightRequest = 50
-        };
-        _registerButton.Clicked += RegisterClicked;
 
-        var layout = UiTheme.PageLayout(14);
-        layout.Children.Add(new Label { Text = "CYBERAPP / NEW ACCOUNT", TextColor = UiTheme.Primary, FontSize = 12, CharacterSpacing = 2, FontAttributes = FontAttributes.Bold });
-        layout.Children.Add(UiTheme.Heading("Join the community", 30));
-        layout.Children.Add(UiTheme.Caption("Create a reader account. You can update your profile and password after signing in."));
+        Header("New account", "Join the community", "Create a reader account. A long passphrase is better than a short complicated password.");
 
-        var form = new VerticalStackLayout { Spacing = 10 };
-        form.Children.Add(_username);
-        form.Children.Add(_email);
-        form.Children.Add(_password);
-        form.Children.Add(new Label { Text = "Security check", TextColor = UiTheme.Text, FontAttributes = FontAttributes.Bold, FontSize = 14 });
-        form.Children.Add(_turnstile);
-        form.Children.Add(_status);
-        form.Children.Add(_registerButton);
-        layout.Children.Add(UiTheme.Card(form));
-        Content = new ScrollView { Content = layout, BackgroundColor = UiTheme.Background };
-        BackgroundColor = UiTheme.Background;
-        Title = "Register";
+        var form = new VerticalStackLayout { Spacing = 12 };
+        form.Children.Add(UiTheme.Field("User name", _username));
+        form.Children.Add(UiTheme.Field("Email", _email));
+        form.Children.Add(UiTheme.Field("Password", _password,
+            "At least 15 characters; no keyboard sequences (qwerty) or runs (1234, abcd); common passwords are rejected."));
+        form.Children.Add(UiTheme.Field("Security check", _turnstile));
+        form.Children.Add(UiTheme.Action("Create account", RegisterAsync));
+        Body.Children.Add(UiTheme.Card(form));
     }
 
     protected override async void OnAppearing()
     {
         base.OnAppearing();
-        try
-        {
-            await _turnstile.LoadAsync();
-        }
-        catch (Exception exception)
-        {
-            SetStatus($"Could not load the security check: {exception.Message}", true);
-        }
+        await LoadTurnstileAsync();
     }
 
-    private async void RegisterClicked(object? sender, EventArgs e)
+    private async Task LoadTurnstileAsync()
+    {
+        try { await _turnstile.LoadAsync(); }
+        catch (Exception) { Banner.ShowError("Could not load the security check. Is the API reachable?"); }
+    }
+
+    private async Task RegisterAsync()
     {
         if (string.IsNullOrWhiteSpace(_username.Text) || string.IsNullOrWhiteSpace(_email.Text) || string.IsNullOrWhiteSpace(_password.Text))
         {
-            SetStatus("Complete all fields.", true);
+            Banner.ShowError("Complete all fields.");
             return;
         }
-        if (_password.Text.Length < 15)
-        {
-            SetStatus("The password must contain at least 15 characters.", true);
-            return;
-        }
+
         if (string.IsNullOrWhiteSpace(_turnstile.Token))
         {
-            SetStatus("Complete the security check first.", true);
+            Banner.ShowError("Complete the security check first.");
             return;
         }
 
-        _registerButton.IsEnabled = false;
-        SetStatus("Creating your account…");
-        try
+        var succeeded = await RunAsync(() => _authentication.RegisterAsync(new SignUpRequest
         {
-            await _authentication.RegisterAsync(new SignUpRequest
-            {
-                Username = _username.Text.Trim(),
-                Email = _email.Text.Trim(),
-                Password = _password.Text,
-                TurnstileToken = _turnstile.Token
-            });
-            var window = Application.Current?.Windows.FirstOrDefault();
-            if (window is not null)
-                window.Page = _services.GetRequiredService<AppShell>();
-        }
-        catch (Exception exception)
-        {
-            SetStatus(exception.Message, true);
-            await _turnstile.ResetAsync();
-        }
-        finally
-        {
-            _registerButton.IsEnabled = true;
-        }
-    }
+            Username = Clean(_username.Text),
+            Email = Clean(_email.Text),
+            Password = _password.Text,
+            TurnstileToken = _turnstile.Token
+        }));
 
-    private void SetStatus(string message, bool isError = false)
-    {
-        _status.Text = message;
-        _status.TextColor = isError ? UiTheme.Danger : UiTheme.Muted;
+        if (succeeded)
+            AppNavigation.OpenWorkspace(_services);
+        else
+            await LoadTurnstileAsync();
     }
 }
