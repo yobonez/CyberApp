@@ -4,56 +4,34 @@ using CyberApp.Shared.Requests;
 
 namespace CyberApp.Pages;
 
-public sealed class VerifyEmailPage : ContentPage
+public sealed class VerifyEmailPage : FormPage
 {
     private readonly IAuthenticationService _authentication;
-    private readonly Entry _email = UiTheme.Entry("Email address", keyboard: Keyboard.Email);
+    private readonly Entry _email = UiTheme.Entry("name@example.com", keyboard: Keyboard.Email);
     private readonly Entry _code = UiTheme.Entry("Verification code");
-    private readonly Label _status = UiTheme.StatusLabel();
 
-    public VerifyEmailPage(IAuthenticationService authentication)
+    public VerifyEmailPage(IAuthenticationService authentication) : base("Verify email")
     {
         _authentication = authentication;
-        var verify = new Button { Text = "Verify email", BackgroundColor = UiTheme.Primary, TextColor = UiTheme.Background, CornerRadius = 12 };
-        verify.Clicked += VerifyClicked;
+
+        Header("Account", "Verify your email", "Paste the confirmation code sent by CyberApp.");
 
         var form = new VerticalStackLayout { Spacing = 12 };
-        form.Children.Add(_email);
-        form.Children.Add(_code);
-        form.Children.Add(_status);
-        form.Children.Add(verify);
-
-        var layout = UiTheme.PageLayout();
-        layout.Children.Add(UiTheme.Heading("Verify your email"));
-        layout.Children.Add(UiTheme.Caption("Paste the email confirmation code sent by CyberApp."));
-        layout.Children.Add(UiTheme.Card(form));
-        Content = new ScrollView { Content = layout, BackgroundColor = UiTheme.Background };
-        BackgroundColor = UiTheme.Background;
-        Title = "Verify email";
+        form.Children.Add(UiTheme.Field("Email", _email));
+        form.Children.Add(UiTheme.Field("Verification code", _code));
+        form.Children.Add(UiTheme.Action("Verify email", VerifyAsync));
+        Body.Children.Add(UiTheme.Card(form));
     }
 
-    private async void VerifyClicked(object? sender, EventArgs e)
+    private async Task VerifyAsync()
     {
         if (string.IsNullOrWhiteSpace(_email.Text) || string.IsNullOrWhiteSpace(_code.Text))
         {
-            _status.Text = "Enter both the email address and verification code.";
+            Banner.ShowError("Enter both the email address and the verification code.");
             return;
         }
 
-        try
-        {
-            await _authentication.VerifyEmailAsync(new VerifyEmailRequest
-            {
-                Email = _email.Text.Trim(),
-                Code = _code.Text
-            });
-            _status.TextColor = UiTheme.Primary;
-            _status.Text = "Your email address has been verified. You can now sign in.";
-        }
-        catch (Exception exception)
-        {
-            _status.TextColor = UiTheme.Danger;
-            _status.Text = exception.Message;
-        }
+        if (await RunAsync(() => _authentication.VerifyEmailAsync(new VerifyEmailRequest { Email = Clean(_email.Text), Code = Clean(_code.Text) })))
+            Banner.ShowSuccess("Your email address has been verified. You can sign in now.");
     }
 }
