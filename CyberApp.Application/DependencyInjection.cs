@@ -42,7 +42,7 @@ public static class DependencyInjection
 
         services.AddScoped<IArticleService, ArticleService>();
         services.AddScoped<ICommentService, CommentService>();
-        //services.AddScoped<ICategoryService, CategoryService>();
+        services.AddScoped<ICategoryService, CategoryService>();
 
         return services;
     }
