@@ -141,7 +141,7 @@ public sealed class AdminPage : FormPage
 
     private async Task DeleteAsync(AdminUserDto user)
     {
-        if (await DisplayAlert("Delete user", $"Delete {user.UserName}? Their articles and comments are deleted too. This cannot be undone.", "Delete", "Cancel"))
+        if (await DisplayAlertAsync("Delete user", $"Delete {user.UserName}? Their articles and comments are deleted too. This cannot be undone.", "Delete", "Cancel"))
             await ActAsync(() => _admin.DeleteUserAsync(user.Id), $"{user.UserName} deleted.");
     }
 

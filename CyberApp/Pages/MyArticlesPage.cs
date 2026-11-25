@@ -1,29 +1,18 @@
-using CommunityToolkit.Maui.Alerts;
-using CommunityToolkit.Maui.Core;
 using CyberApp.APIClient.Clients;
 using CyberApp.Infrastructure;
-using CyberApp.Services;
 using CyberApp.Shared.DTO;
 
 namespace CyberApp.Pages;
 
 public sealed class MyArticlesPage : ContentPage
 {
-    private readonly IAuthenticationService _authService;
-
-    private readonly IServiceProvider _services;
-    private readonly ArticlesControllerClient _articleClient;
+    private readonly ArticlesControllerClient _articles;
     private readonly VerticalStackLayout _items = new() { Spacing = 12 };
     private readonly Label _status = UiTheme.StatusLabel();
 
-    public MyArticlesPage(ArticlesControllerClient articleClient, IServiceProvider services)
+    public MyArticlesPage(ArticlesControllerClient articles)
     {
-        _articleClient = articleClient;
-        _services = services;
-        _authService = _services.GetRequiredService<IAuthenticationService>()
-            ?? throw new KeyNotFoundException("No such service.");
-
-
+        _articles = articles;
         var create = new Button { Text = "+  New article", BackgroundColor = UiTheme.Primary, TextColor = UiTheme.Background, CornerRadius = 12 };
         create.Clicked += async (_, _) => await Shell.Current.GoToAsync(nameof(ArticleEditorPage));
 
@@ -43,18 +32,6 @@ public sealed class MyArticlesPage : ContentPage
         Content = refresh;
         BackgroundColor = UiTheme.Background;
         Title = "My articles";
-
-        _articleClient.OnSessionExpired += _articleClient_OnSessionExpired;
-    }
-
-    private async void _articleClient_OnSessionExpired()
-    {
-        var window = Application.Current?.Windows.FirstOrDefault();
-        if (window is not null)
-            window.Page = _services.GetRequiredService<LoginPage>();
-
-        var toast = Toast.Make("", ToastDuration.Long);
-        await toast.Show();
     }
 
     protected override async void OnAppearing()
@@ -69,7 +46,7 @@ public sealed class MyArticlesPage : ContentPage
         _status.Text = "Loading your articles…";
         try
         {
-            var articles = await _articleClient.GetMyArticlesAsync();
+            var articles = await _articles.GetMyArticlesAsync();
             _status.Text = articles.Count == 0 ? "You have not written any articles yet." : $"{articles.Count} article(s)";
             foreach (var article in articles)
                 _items.Children.Add(CreateCard(article));
@@ -98,7 +75,7 @@ public sealed class MyArticlesPage : ContentPage
 
             try
             {
-                await _articleClient.DeleteAsync(article.Id);
+                await _articles.DeleteAsync(article.Id);
                 await LoadAsync();
             }
             catch (Exception exception)

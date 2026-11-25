@@ -108,7 +108,7 @@ public sealed class ChangePasswordPage : FormPage
         }
         else
         {
-            await DisplayAlert("Password changed", "Your password was changed. Other sessions were signed out.", "OK");
+            await DisplayAlertAsync("Password changed", "Your password was changed. Other sessions were signed out.", "OK");
             await Navigation.PopAsync();
         }
     }

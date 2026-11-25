@@ -108,7 +108,7 @@ public sealed class ArticleEditorPage : FormPage
 
         if (saved)
         {
-            await DisplayAlert("Saved", "Your article was saved.", "OK");
+            await DisplayAlertAsync("Saved", "Your article was saved.", "OK");
             await Shell.Current.GoToAsync("..");
         }
     }
