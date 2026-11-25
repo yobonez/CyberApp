@@ -1,11 +1,15 @@
-﻿using CyberApp.ApplicationService.DTO;
+﻿using CyberApp.ApplicationService.Audit;
+using CyberApp.ApplicationService.DTO;
+using CyberApp.ApplicationService.Exceptions;
 using CyberApp.ApplicationService.Interfaces.Service;
-using CyberApp.ApplicationService.Mappers;
+using CyberApp.ApplicationService.Options;
+using CyberApp.Shared.DTO;
+using CyberApp.Shared.Errors;
 using CyberApp.Shared.Requests;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http.Extensions;
-using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 
@@ -13,31 +17,23 @@ namespace CyberApp.API.Controllers;
 
 [ApiController]
 [Route("api/[controller]")]
-public class AuthController(IUserService userService, ITurnstileService turnstileService) : ControllerBase
+public class AuthController(
+    IUserService userService,
+    ITurnstileService turnstileService,
+    IAuditLogService audit,
+    IOptions<PublicUrlOptions> publicUrl) : ControllerBase
 {
+    private string CurrentUserId =>
+        User.FindFirstValue(JwtRegisteredClaimNames.Sub) ?? throw new UnauthorizedException("Authentication is required.");
+
+    // ------------------------------------------------------------------ rejestracja / logowanie
+
     [AllowAnonymous]
     [HttpPost("register")]
-    public async Task<IActionResult> Register(SignUpRequest signUpRequest)
+    public async Task<ActionResult<LoginResponseDto>> Register(SignUpRequest signUpRequest)
     {
-        var isChallengePassed = await turnstileService.VerifyTokenAsync(
-            signUpRequest.TurnstileToken, HttpContext.RequestAborted);
-        if (!isChallengePassed)
-            return BadRequest("Turnstile challenge failed.");
-
-        Uri uri = new Uri(Request.GetDisplayUrl());
-        var url = $"{uri.Scheme}://{uri.Authority}/verifyEmail";
-
-        var createUserDto = new CreateUserDto()
-        {
-            Email = signUpRequest.Email,
-            UserName = signUpRequest.Username,
-            CallbackUrl = url
-        };
-
-        await userService.CreateAsync(createUserDto, signUpRequest.Password);
-        var jwtToken = await userService.LoginAsync(signUpRequest.Email, signUpRequest.Password, isRegistering: true);
-
-        return Ok(jwtToken);
+        await EnsureCaptchaAsync(signUpRequest.TurnstileToken, "register");
+        return Ok(await userService.RegisterAsync(signUpRequest, CallbackUrl("verifyEmail")));
     }
 
     [AllowAnonymous]
@@ -50,40 +46,60 @@ public class AuthController(IUserService userService, ITurnstileService turnstil
 
     [AllowAnonymous]
     [HttpPost]
-    public async Task<IActionResult> Login(LoginRequest request)
+    [EndpointSummary("Sign in (password step). May answer RequiresTwoFactor or MustChangePassword.")]
+    public async Task<ActionResult<LoginResponseDto>> Login(LoginRequest request)
     {
-        var isChallengePassed = await turnstileService.VerifyTokenAsync(
-            request.TurnstileToken, HttpContext.RequestAborted);
-        if (!isChallengePassed)
-            return Forbid();
-
-        var jwtToken = await userService.LoginAsync(request.Email, request.Password);
-        return Ok(jwtToken);
+        await EnsureCaptchaAsync(request.TurnstileToken, "login");
+        return Ok(await userService.LoginAsync(request));
     }
+
+    [AllowAnonymous]
+    [HttpPost("login/2fa")]
+    [EndpointSummary("Sign in (TOTP / recovery code step)")]
+    public async Task<ActionResult<LoginResponseDto>> LoginTwoFactor(TwoFactorLoginRequest request) =>
+        Ok(await userService.LoginTwoFactorAsync(request));
+
+    [AllowAnonymous]
+    [HttpPost("refresh")]
+    [EndpointSummary("Exchange a refresh token for a new access/refresh token pair")]
+    public async Task<ActionResult<LoginResponseDto>> Refresh(RefreshRequest request) =>
+        Ok(await userService.RefreshAsync(request));
+
+    [HttpPost("logout")]
+    [Authorize]
+    [EndpointSummary("Void the current session")]
+    public async Task<IActionResult> Logout()
+    {
+        await userService.LogoutAsync();
+        return NoContent();
+    }
+
+    [HttpGet("me")]
+    [Authorize]
+    public async Task<ActionResult<CurrentUserDto>> Me() =>
+        Ok(await userService.GetCurrentUserAsync(CurrentUserId));
+
+    // ------------------------------------------------------------------ hasła
 
     [HttpPost("changePassword")]
     [Authorize]
-    public async Task<IActionResult> ChangePassword(ChangePasswordRequest changePasswordRequest)
+    [EndpointSummary("Change the password (CAPTCHA, old password, new password twice). Returns a fresh session.")]
+    public async Task<ActionResult<LoginResponseDto>> ChangePassword(ChangePasswordRequest changePasswordRequest)
     {
-        var existingUserEmail = User.FindFirstValue(JwtRegisteredClaimNames.Email);
-        if (existingUserEmail is null) return Unauthorized();
-
-        var changePasswordDto = changePasswordRequest.ToDto(existingUserEmail);
-        await userService.ChangePassword(changePasswordDto);
-        return Ok("success");
+        await EnsureCaptchaAsync(changePasswordRequest.TurnstileToken, "change password");
+        return Ok(await userService.ChangePasswordAsync(CurrentUserId, changePasswordRequest));
     }
 
     [HttpPost("forgotPassword")]
     [AllowAnonymous]
     public async Task<IActionResult> ForgotPassword(ForgotPasswordRequest forgotPasswordRequest)
     {
-        Uri uri = new Uri(Request.GetDisplayUrl());
-        var url = $"{uri.Scheme}://{uri.Authority}/resetPassword";
+        await EnsureCaptchaAsync(forgotPasswordRequest.TurnstileToken, "forgot password");
 
-        var dto = new ForgotPasswordDto()
+        var dto = new ForgotPasswordDto
         {
             Email = forgotPasswordRequest.Email,
-            CallbackUrl = url
+            CallbackUrl = CallbackUrl("resetPassword")
         };
 
         await userService.SendForgotPasswordRequestAsync(dto);
@@ -94,31 +110,59 @@ public class AuthController(IUserService userService, ITurnstileService turnstil
     [AllowAnonymous]
     public async Task<IActionResult> SendResetPassword(ResetPasswordRequest resetPasswordRequest)
     {
-        var dto = new ResetPasswordDto()
-        {
-            Email = resetPasswordRequest.Email,
-            NewPassword = resetPasswordRequest.NewPassword,
-            ResetCode = resetPasswordRequest.ResetCode
-        };
-
-        await userService.ResetPasswordAsync(dto);
+        await EnsureCaptchaAsync(resetPasswordRequest.TurnstileToken, "reset password");
+        await userService.ResetPasswordAsync(resetPasswordRequest);
         return Ok("success");
     }
 
-    [HttpPost("logout")]
+    // ------------------------------------------------------------------ 2FA (TOTP)
+
+    [HttpGet("2fa/status")]
     [Authorize]
-    [EndpointSummary("Revoke the current JWT session")]
-    public NoContent Logout([FromServices] ITokenRevocationService revocationService)
+    public async Task<ActionResult<TwoFactorStatusDto>> TwoFactorStatus() =>
+        Ok(await userService.GetTwoFactorStatusAsync(CurrentUserId));
+
+    [HttpPost("2fa/setup")]
+    [Authorize]
+    [EndpointSummary("Start TOTP enrollment: shared key, otpauth:// URI and QR code")]
+    public async Task<ActionResult<TwoFactorSetupDto>> TwoFactorSetup() =>
+        Ok(await userService.BeginTwoFactorSetupAsync(CurrentUserId));
+
+    [HttpPost("2fa/enable")]
+    [Authorize]
+    [EndpointSummary("Confirm enrollment with a code; returns the one-time recovery codes")]
+    public async Task<ActionResult<RecoveryCodesDto>> TwoFactorEnable(TwoFactorEnableRequest request) =>
+        Ok(await userService.EnableTwoFactorAsync(CurrentUserId, request));
+
+    [HttpPost("2fa/disable")]
+    [Authorize]
+    public async Task<IActionResult> TwoFactorDisable(TwoFactorDisableRequest request)
     {
-        var sid = User.FindFirst(JwtRegisteredClaimNames.Sid)?.Value;
-        var expClaim = User.FindFirst(JwtRegisteredClaimNames.Exp)?.Value;
+        await userService.DisableTwoFactorAsync(CurrentUserId, request);
+        return NoContent();
+    }
 
-        if (!string.IsNullOrEmpty(sid) && long.TryParse(expClaim, out var expUnix))
-        {
-            var expiresAtUtc = DateTimeOffset.FromUnixTimeSeconds(expUnix).UtcDateTime;
-            revocationService.RevokeSession(sid, expiresAtUtc);
-        }
+    // ------------------------------------------------------------------ helpers
 
-        return TypedResults.NoContent();
+    private async Task EnsureCaptchaAsync(string? token, string purpose)
+    {
+        if (await turnstileService.VerifyTokenAsync(token ?? string.Empty, HttpContext.RequestAborted))
+            return;
+
+        await audit.LogAsync(AuditActions.CaptchaFailed, AuditResult.Denied, $"CAPTCHA verification failed ({purpose}).");
+        throw new ForbiddenException("The security check failed. Please try again.", ErrorCodes.CaptchaFailed);
+    }
+
+    /// <summary>
+    /// Używa PublicUrl:BaseUrl na produkcji, a w środowisku deweloperskim używa url z requesta.
+    /// </summary>
+    private string CallbackUrl(string path)
+    {
+        var configured = publicUrl.Value.BaseUrl;
+        if (!string.IsNullOrWhiteSpace(configured))
+            return $"{configured.TrimEnd('/')}/{path}";
+
+        var uri = new Uri(Request.GetDisplayUrl());
+        return $"{uri.Scheme}://{uri.Authority}/{path}";
     }
 }

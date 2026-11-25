@@ -1,7 +1,12 @@
-﻿namespace CyberApp.Shared.Requests;
+﻿using System.ComponentModel.DataAnnotations;
+
+namespace CyberApp.Shared.Requests;
 
 public class ForgotPasswordRequest
 {
-    //public required string TurnstileToken { get; set; } TODO: too early
+    [Required, MaxLength(254)]
     public required string Email { get; set; }
+
+    [MaxLength(2048)]
+    public string? TurnstileToken { get; set; }
 }
