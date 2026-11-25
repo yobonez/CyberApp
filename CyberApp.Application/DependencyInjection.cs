@@ -33,7 +33,7 @@ public static class DependencyInjection
         services.AddMemoryCache();
 
         services.AddScoped<IAuditLogService, AuditLogService>();
-        //services.AddScoped<ISecuritySettingsService, SecuritySettingsService>();
+        services.AddScoped<ISecuritySettingsService, SecuritySettingsService>();
         services.AddScoped<IAlertService, AlertService>();
         services.AddScoped<IHoneytokenService, HoneytokenService>();
         services.AddScoped<IUserService, UserService>();
