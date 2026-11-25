@@ -4,6 +4,7 @@ using CyberApp.ApplicationService.Interfaces.Service;
 using CyberApp.Infrastructure.Identity.Services;
 using CyberApp.Infrastructure.Persistence;
 using CyberApp.Infrastructure.Repository;
+using CyberApp.Infrastructure.Services;
 using Microsoft.Extensions.DependencyInjection;
 namespace CyberApp.Infrastructure;
 
@@ -11,13 +12,20 @@ public static class DependencyInjection
 {
     public static IServiceCollection AddInfrastructure(this IServiceCollection services)
     {
-        services.AddScoped<ILoginLogRepository, LoginLogRepository>();
         services.AddScoped<IArticleRepository, ArticleRepository>();
         services.AddScoped<ITagRepository, TagRepository>();
         services.AddScoped<ICommentRepository, CommentRepository>();
+        services.AddScoped<ICategoryRepository, CategoryRepository>();
+        services.AddScoped<ISecuritySettingsRepository, SecuritySettingsRepository>();
+        services.AddScoped<IAlertRepository, AlertRepository>();
 
         services.AddScoped<IIdentityService, IdentityService>();
-        
+        services.AddScoped<ISessionService, SessionService>();
+        services.AddScoped<ILoginAttemptService, LoginAttemptService>();
+        services.AddSingleton<IQrCodeService, QrCodeService>();
+
+        //services.AddSingleton<IAuditLogStore, CsvAuditLogStore>();
+
         services.AddScoped<IUnitOfWork, UnitOfWork>();
 
         return services;

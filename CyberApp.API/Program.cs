@@ -45,12 +45,15 @@ builder.Services.AddOpenApi(options => options.AddOperationTransformer<AuthOpera
 
 var app = builder.Build();
 
+app.UseMiddleware<AuditContextMiddleware>();
+app.UseMiddleware<AccessDeniedAuditMiddleware>();
 app.UseExceptionHandler();
-app.UseMiddleware<LoginAuditMiddleware>();
 
 app.UseHttpsRedirection();
 app.UseAuthentication();
+app.UseMiddleware<PasswordChangeEnforcementMiddleware>(); 
 app.UseAuthorization();
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();

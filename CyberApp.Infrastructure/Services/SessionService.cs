@@ -111,12 +111,12 @@ public sealed class SessionService(
             throw Expired();
         }
 
-        if (now - lastActivity > TimeSpan.FromMinutes(config.InactivityTimeoutMinutes))
+        if (now - lastActivity > TimeSpan.FromMinutes(adminSecurityConfig.InactivityTimeoutMinutes))
         {
             await RevokeAsync(sid, "inactivity");
             var inactiveUser = await userManager.FindByIdAsync(session.UserId);
             await audit.LogAsync(AuditActions.SessionExpired, AuditResult.Denied,
-                $"Session voided after {config.InactivityTimeoutMinutes} minute(s) of inactivity.", inactiveUser?.UserName);
+                $"Session voided after {adminSecurityConfig.InactivityTimeoutMinutes} minute(s) of inactivity.", inactiveUser?.UserName);
             throw Expired();
         }
 
@@ -127,8 +127,8 @@ public sealed class SessionService(
             throw Expired();
         }
 
-        var passwordExpired = config.PasswordValidityDays > 0 && user.PasswordChangedAt is { } changed &&
-                              changed.AddDays(config.PasswordValidityDays) < DateTimeOffset.UtcNow;
+        var passwordExpired = adminSecurityConfig.PasswordValidityDays > 0 && user.PasswordChangedAt is { } changed &&
+                              changed.AddDays(adminSecurityConfig.PasswordValidityDays) < DateTimeOffset.UtcNow;
         var mustChange = session.MustChangePassword || user.MustChangePassword || passwordExpired;
 
         // przy rotowaniu tokenu odświeżającego, stary token jest "użytym", więc

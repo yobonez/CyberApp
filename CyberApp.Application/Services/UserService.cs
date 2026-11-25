@@ -123,7 +123,7 @@ public sealed class UserService(
         var ip = client.Ip;
         var key = Normalize(request.Email);
 
-        // 1. Honeypot form field: only a bot fills a field no human can see.
+        // Pole-pułapka
         if (!string.IsNullOrWhiteSpace(request.Website))
         {
             identity.BurnPasswordCheck(request.Password);
@@ -135,7 +135,7 @@ public sealed class UserService(
             throw InvalidCredentials();
         }
 
-        // 2. Per-IP limit, independent of the login name (password spraying).
+        // Limit prób na IP
         if (await attempts.GetIpBlockRemainingAsync(ip) is { } ipRemaining)
         {
             await audit.LogAsync(AuditActions.LoginBlocked, AuditResult.Denied,
@@ -145,7 +145,7 @@ public sealed class UserService(
 
         var user = await identity.FindByEmailAsync(key);
 
-        // 3. Trap account: any use is an incident and never yields a session.
+        // Czy konto-pułapka
         if (user is { IsHoneypot: true })
         {
             identity.BurnPasswordCheck(request.Password);
@@ -154,7 +154,7 @@ public sealed class UserService(
             throw InvalidCredentials();
         }
 
-        // 4. Account lockout. Unknown login names are tracked too, so this cannot be used to enumerate accounts.
+        // Sprawzdenie, czy konto jest zablokowane. Nieprawidłowa konta też są sprawdzane, żeby zapobiec wykrywaniu prawdziwych kont
         if (await attempts.GetLockRemainingAsync(key, user) is { } lockRemaining)
         {
             await audit.LogAsync(AuditActions.LoginBlocked, AuditResult.Denied,
@@ -162,7 +162,8 @@ public sealed class UserService(
             throw Locked(lockRemaining);
         }
 
-        // 5. Password. Unknown accounts still burn one hash verification (no timing oracle).
+        // Sprawdzenie hasła + sprawdzanie nawet gdy konto nie istnieje, żeby nie można było odróżnić
+        // sytuacji, w których konto istnieje lub nie.
         var passwordCorrect = false;
         if (user is null)
             identity.BurnPasswordCheck(request.Password);
@@ -172,7 +173,7 @@ public sealed class UserService(
         if (!passwordCorrect)
             throw await FailLoginAsync(key, user, "wrong credentials");
 
-        // 6. Manual block by an administrator (only revealed after the correct password).
+        // Sprawdzenie, czy konto jest zablokowane. Sprawdzane dopiero po zalogowaniu.
         if (user!.IsBlocked)
         {
             await audit.LogAsync(AuditActions.LoginBlocked, AuditResult.Denied,
@@ -180,7 +181,7 @@ public sealed class UserService(
             throw new ForbiddenException("This account has been blocked. Contact an administrator.", ErrorCodes.AccountBlocked);
         }
 
-        // 7. One-time password (single use, limited validity) / expired password.
+        // Hasło tymczasowe
         var adminSecurityConfig = await settings.GetAsync();
         string? reason = null;
 
@@ -203,7 +204,7 @@ public sealed class UserService(
             reason = PasswordExpiredReason;
         }
 
-        // 8. Second factor.
+        // 2FA
         if (user.TwoFactorEnabled)
         {
             var ticket = CreateTwoFactorTicket(user.Id, reason);
@@ -219,6 +220,7 @@ public sealed class UserService(
         return await CompleteLoginAsync(user, key, reason);
     }
 
+    // kontynuacja 2FA
     public async Task<LoginResponseDto> LoginTwoFactorAsync(TwoFactorLoginRequest request)
     {
         var ip = client.Ip;
@@ -283,7 +285,7 @@ public sealed class UserService(
         await audit.LogAsync(AuditActions.Logout, AuditResult.Success, "User logged out.");
     }
 
-    // ------------------------------------------------------------------ password change / reset
+    // ------------------------------------------------------------------ zmiana / reset hasła
 
     public async Task<LoginResponseDto> ChangePasswordAsync(string userId, ChangePasswordRequest request)
     {
@@ -299,7 +301,6 @@ public sealed class UserService(
                 ErrorCodes.PasswordMismatch);
         }
 
-        // Guessing the old password with a stolen session must hit the same lockout as guessing it at login.
         if (await attempts.GetLockRemainingAsync(key, user) is { } lockRemaining)
         {
             await audit.LogAsync(AuditActions.PasswordChangeFailed, AuditResult.Denied,
@@ -350,7 +351,7 @@ public sealed class UserService(
             user is null ? "Password reset requested for an unknown address." : $"Password reset requested for '{user.UserName}'.",
             user?.UserName ?? Normalize(dto.Email));
 
-        // The caller always gets the same answer, whether or not the account exists.
+        // Jeżeli nieprawidłowe dane, nie szkodzi. Odpowiedź ma być zawsze ta sama żeby nic nie zdradzać.
         if (user is null || user.IsHoneypot || user.IsBlocked)
             return;
 
@@ -490,7 +491,6 @@ public sealed class UserService(
 
         if (reason == TemporaryPasswordReason)
         {
-            // One-time: this password can never open another session.
             user.TemporaryPasswordUsedAt = DateTimeOffset.UtcNow;
             await identity.SaveAsync(user);
         }
@@ -532,7 +532,7 @@ public sealed class UserService(
             PasswordExpiresAt = PasswordExpiry(user, config)
         };
 
-    /// <summary>Counts the failure, audits/alerts and returns the exception to throw (invalid credentials, or "locked" once the limit is hit).</summary>
+    /// <summary>Liczy nieudane logowania z dowolnej przyczyny i wyrzuca wyjątek.</summary>
     private async Task<AppException> FailLoginAsync(string key, ApplicationUser? user, string why, AppException? unlockedError = null)
     {
         var result = await attempts.RegisterFailureAsync(key, user);

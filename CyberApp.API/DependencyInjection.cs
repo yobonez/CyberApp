@@ -1,11 +1,17 @@
-﻿using CyberApp.API.ResourceAuthorization;
+﻿using CyberApp.API.Middleware;
+using CyberApp.API.PasswordValidators;
+using CyberApp.API.ResourceAuthorization;
+using CyberApp.ApplicationService.Audit;
 using CyberApp.ApplicationService.Interfaces.Service;
+using CyberApp.ApplicationService.Models;
 using CyberApp.ApplicationService.Options;
 using CyberApp.Domain.Entities.Identity;
 using CyberApp.Infrastructure.Persistence;
+using CyberApp.Shared.Errors;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
@@ -16,6 +22,8 @@ namespace CyberApp.API;
 
 public static class DependencyInjection
 {
+    private const string AuthFailureCodeKey = "auth.failure_code";
+
     public static IServiceCollection AddDB(this IServiceCollection services)
     {
         services.AddDbContext<ApplicationDbContext>((sp, opts) =>
@@ -36,12 +44,26 @@ public static class DependencyInjection
     {
         services.AddIdentityCore<ApplicationUser>(options => {
             options.SignIn.RequireConfirmedAccount = true;
-            options.Password.RequiredLength = 15;
+            options.User.RequireUniqueEmail = true;
+
+            // długość, nie skomplikowanie
+            options.Password.RequireDigit = false;
+            options.Password.RequireLowercase = false;
+            options.Password.RequireUppercase = false;
+            options.Password.RequireNonAlphanumeric = false;
+            options.Password.RequiredUniqueChars = 1;
         })
                 .AddRoles<IdentityRole>()
                 .AddEntityFrameworkStores<ApplicationDbContext>()
-                .AddPasswordValidator<AdvancedSequencePasswordValidator>()
+                //.AddPasswordValidator<MaximumLengthPasswordValidator>()
+                .AddPasswordValidator<AdvancedSequencePasswordValidator>()   // variant 3 rule, admin-toggleable
+                //.AddPasswordValidator<NistBadPasswordValidator>()            // common / context-specific passwords
+                //.AddPasswordValidator<PasswordHistoryValidator>()            // never reuse an old password
                 .AddDefaultTokenProviders();
+
+        services.AddOptions<IdentityOptions>()
+            .Configure<IOptions<PasswordValidationOptions>>((identity, password) =>
+                identity.Password.RequiredLength = password.Value.MinimumLength);
 
         return services;
     }
@@ -56,6 +78,29 @@ public static class DependencyInjection
         return services;
     }
 
+    public static IServiceCollection AddApiErrorShape(this IServiceCollection services)
+    {
+        // Model-binding / [Required] failures use the same problem-details shape as every other error.
+        services.Configure<ApiBehaviorOptions>(options =>
+        {
+            options.InvalidModelStateResponseFactory = context =>
+            {
+                var problem = new ValidationProblemDetails(context.ModelState)
+                {
+                    Status = StatusCodes.Status400BadRequest,
+                    Title = "Bad request",
+                    Detail = "One or more fields are invalid.",
+                    Instance = context.HttpContext.Request.Path
+                };
+                problem.Extensions["code"] = ErrorCodes.Validation;
+                problem.Extensions["traceId"] = context.HttpContext.TraceIdentifier;
+
+                return new BadRequestObjectResult(problem) { ContentTypes = { "application/problem+json" } };
+            };
+        });
+
+        return services;
+    }
 
     public static IServiceCollection AddAuthenticationWithJwtBearer(this IServiceCollection services)
     {
@@ -93,20 +138,58 @@ public static class DependencyInjection
                 };
                 options.Events = new JwtBearerEvents()
                 {
-                    OnTokenValidated = ctx =>
+                    // Uwierzytelnione polecenie musi się wiązać z aktywną sesją po stronie serwera
+                    OnTokenValidated = async ctx =>
                     {
-                        var revocationService = ctx.HttpContext.RequestServices
-                            .GetRequiredService<ITokenRevocationService>();
+                        var services = ctx.HttpContext.RequestServices;
+                        var sid = ctx.Principal?.FindFirst(JwtRegisteredClaimNames.Sid)?.Value;
+                        var userName = ctx.Principal?.FindFirst("username")?.Value;
 
-                        var sid = ctx.Principal?.FindFirst(JwtRegisteredClaimNames.Sid)?.Value.ToString();
-
-                        if (string.IsNullOrEmpty(sid) || revocationService.IsSessionRevoked(sid))
+                        if (string.IsNullOrEmpty(sid))
                         {
-                            ctx.Fail("Session has been revoked.");
+                            ctx.HttpContext.Items[AuthFailureCodeKey] = ErrorCodes.Unauthenticated;
+                            ctx.Fail("Token without a session id.");
+                            return;
                         }
 
-                        return Task.CompletedTask;
-                    }
+                        var validation = await services.GetRequiredService<ISessionService>().ValidateAndTouchAsync(sid);
+                        if (validation.State != SessionState.Active)
+                        {
+                            ctx.HttpContext.Items[AuthFailureCodeKey] = ErrorCodes.SessionExpired;
+
+                            if (validation.State is SessionState.Inactive or SessionState.AbsoluteExpired)
+                            {
+                                var reason = validation.State == SessionState.Inactive
+                                    ? "Session voided after a period of inactivity."
+                                    : "Session reached its maximum lifetime.";
+                                await services.GetRequiredService<IAuditLogService>()
+                                    .LogAsync(AuditActions.SessionExpired, AuditResult.Denied, reason, userName);
+                            }
+
+                            ctx.Fail("Session is no longer valid.");
+                            return;
+                        }
+
+                        ctx.HttpContext.Items[PasswordChangeEnforcementMiddleware.ItemKey] = validation.MustChangePassword;
+
+                        var client = services.GetRequiredService<IClientAuditContext>();
+                        client.UserName = userName;
+                        client.UserId = ctx.Principal?.FindFirst(JwtRegisteredClaimNames.Sub)?.Value;
+                        client.SessionId = sid;
+                    },
+
+                    OnChallenge = async ctx =>
+                    {
+                        ctx.HandleResponse();
+
+                        var code = ctx.HttpContext.Items[AuthFailureCodeKey] as string
+                            ?? (ctx.AuthenticateFailure is SecurityTokenExpiredException ? ErrorCodes.TokenExpired : ErrorCodes.Unauthenticated);
+                        await ProblemResponses.WriteAsync(ctx.HttpContext, StatusCodes.Status401Unauthorized, code,
+                            "Authentication is required or the session has expired.");
+                    },
+
+                    OnForbidden = ctx => ProblemResponses.WriteAsync(ctx.HttpContext, StatusCodes.Status403Forbidden,
+                        ErrorCodes.Forbidden, "You do not have permission to perform this action.")
                 };
             });
 
