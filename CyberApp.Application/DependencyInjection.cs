@@ -37,7 +37,7 @@ public static class DependencyInjection
         services.AddScoped<IAlertService, AlertService>();
         services.AddScoped<IHoneytokenService, HoneytokenService>();
         services.AddScoped<IUserService, UserService>();
-        //services.AddScoped<IUserAdministrationService, UserAdministrationService>();
+        services.AddScoped<IUserAdministrationService, UserAdministrationService>();
         services.AddScoped<IEmailService, EmailService>();
 
         services.AddScoped<IArticleService, ArticleService>();
