@@ -120,9 +120,9 @@ public class AdminController(
     {
         var configured = publicUrl.Value.BaseUrl;
         if (!string.IsNullOrWhiteSpace(configured))
-            return $"{configured.TrimEnd('/')}/verifyEmail";
+            return $"{configured.TrimEnd('/')}/api/Auth/verifyEmail";
 
         var uri = new Uri(Request.GetDisplayUrl());
-        return $"{uri.Scheme}://{uri.Authority}/verifyEmail";
+        return $"{uri.Scheme}://{uri.Authority}/api/Auth/verifyEmail";
     }
 }
