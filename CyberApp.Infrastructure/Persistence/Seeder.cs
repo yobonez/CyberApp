@@ -75,7 +75,7 @@ public class Seeder(
                 {
                     Email = email,
                     UserName = userName,
-                    CallbackUrl = "https://localhost:7081/verifyEmail"
+                    CallbackUrl = "https://localhost:7081/api/Auth/verifyEmail"
                 }, password, role);
             }
             catch (ValidationException exception)

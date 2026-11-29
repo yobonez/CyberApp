@@ -22,6 +22,7 @@ builder.Services.AddScoped<IPasswordHasher<ApplicationUser>, Argon2PasswordHashe
 builder.Services.AddDBIdentity();
 builder.Services.AddPasswordValidationOptions();
 builder.Services.AddSecurityOptions();
+builder.Services.AddSmtpOptions();
 builder.Services.AddServices();
 builder.Services.AddTurnstileConfiguration();
 builder.Services.AddHttpClient<ITurnstileService, CyberApp.ApplicationService.Services.TurnstileService>(client =>

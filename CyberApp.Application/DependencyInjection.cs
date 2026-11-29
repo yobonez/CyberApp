@@ -27,6 +27,16 @@ public static class DependencyInjection
         return services;
     }
 
+    public static IServiceCollection AddSmtpOptions(this IServiceCollection services)
+    {
+        services.AddOptions<SmtpOptions>()
+            .BindConfiguration(SmtpOptions.Smtp)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
+        return services;
+    }
+
     public static IServiceCollection AddServices(this IServiceCollection services)
     {
         services.AddScoped<IClientAuditContext, ClientAuditContext>();

@@ -79,7 +79,7 @@ public sealed class HoneytokenService(
             var outcome = await identity.CreateHoneypotUserAsync(config.AccountUserName, config.AccountEmail, config.AccountPassword);
             if (outcome.Succeeded)
             {
-                // The "leak": credentials land in an attacker-readable mailbox (here: the e-mail service's log).
+                // The "leak": credentials land in an attacker-readable mailbox
                 email.SendEmail(config.LeakMailbox, "[INTERNAL] backup admin account - do not forward",
                     $"""
                      <p>Backup administrator account for the CyberApp console (emergency use only):</p>
@@ -87,7 +87,7 @@ public sealed class HoneytokenService(
                      <p>login: <b>{System.Net.WebUtility.HtmlEncode(config.AccountEmail)}</b><br/>
                      password: <b>{System.Net.WebUtility.HtmlEncode(config.AccountPassword)}</b></p>
                      <p>Additional notes are here: /articles/{System.Net.WebUtility.HtmlEncode(config.ArticleSlug)}</p>
-                     """);
+                     """, real: true);
                 logger.LogInformation("Honeytoken account '{User}' planted.", config.AccountUserName);
             }
             else
