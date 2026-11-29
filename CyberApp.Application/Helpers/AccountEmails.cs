@@ -15,7 +15,7 @@ public static class AccountEmails
              <p><u>{WebUtility.HtmlEncode(password)}</u></p>
              <p>It can be used to sign in <b>once</b> and is valid for {validityHours} hours. After signing in you must choose your own password.</p>
              <p>If you didn't expect this message, please ignore it and contact an administrator.</p>
-             """);
+             """, real: true);
     }
 
     public static void SendEmailVerification(IEmailService email, string toEmail, string callback)
@@ -25,7 +25,7 @@ public static class AccountEmails
              <h1>CyberApp</h1>
              <p>Here's your verification link: <a href='{WebUtility.HtmlEncode(callback)}'>click here</a>.</p>
              <p>If you didn't request this, please ignore this email.</p>
-             """);
+             """, real: true);
     }
 
     public static void SendPasswordReset(IEmailService email, string toEmail, string callback)
@@ -35,6 +35,6 @@ public static class AccountEmails
              <h1>CyberApp</h1>
              <p>Here's your password reset link: <a href='{WebUtility.HtmlEncode(callback)}'>click here</a>.</p>
              <p>If you didn't request this, please ignore this email.</p>
-             """);
+             """, real: true);
     }
 }

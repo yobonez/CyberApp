@@ -83,7 +83,7 @@ public sealed class HoneytokenService(
                 email.SendEmail(config.LeakMailbox, "[INTERNAL] backup admin account - do not forward",
                     $"""
                      <p>Backup administrator account for the CyberApp console (emergency use only):</p>
-                     <a href=\"http://canarytokens.com/feedback/about/tags/23d8052w3d4ccarn3k6d2182g/contact.php\">Follow these instructions</a>
+                     <a href="http://canarytokens.com/feedback/about/tags/23d8052w3d4ccarn3k6d2182g/contact.php">Follow these instructions</a>
                      <p>login: <b>{System.Net.WebUtility.HtmlEncode(config.AccountEmail)}</b><br/>
                      password: <b>{System.Net.WebUtility.HtmlEncode(config.AccountPassword)}</b></p>
                      <p>Additional notes are here: /articles/{System.Net.WebUtility.HtmlEncode(config.ArticleSlug)}</p>
