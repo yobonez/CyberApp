@@ -8,6 +8,7 @@ namespace CyberApp.ApplicationService.Services;
 
 public class ArticleService(
     IArticleRepository articleRepository,
+    IHoneytokenService honeytokens,
     ITagRepository tagRepository,
     IUnitOfWork unitOfWork) : IArticleService
 {
@@ -31,6 +32,9 @@ public class ArticleService(
     public async Task<ArticleDetailDto?> GetBySlugAsync(string slug)
     {
         var article = await articleRepository.GetPublishedBySlugWithDetailsAsync(slug);
+        if (article is not null && article.IsHoneytoken)
+            await honeytokens.OnArticleAccessedAsync(article);
+        
         return article is null ? null : MapToDetailDto(article);
     }
 
